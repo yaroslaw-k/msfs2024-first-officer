@@ -1,0 +1,23 @@
+{
+ "name": "Cessna Citation CJ4",
+ "short": "CJ4",
+ "match": ["cj4", "c25c"],
+ "engine": "jet",
+ "flap_labels": ["0", "15", "35"],
+ "vle": 200,
+ "vfe": [200, 161],
+ "clean_min": 140,
+ "fuel_low": 600,
+ "mach_changeover": 0.64,
+ "changeover_alt": 29000,
+ "climb_n1_min": 80,
+ "climb_hint": "РУД в CLB",
+ "level_off_hint": "РУД в CRU, затем N1 под Мах",
+ "cruise_n1_hints": true,
+ "fmc_event": "FMC_CJ4_1_{}",
+ "v1": 104,
+ "vr": 108,
+ "v2": 117,
+ "vt": 140,
+ "vref": 110
+}

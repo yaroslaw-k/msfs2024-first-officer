@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+fo_log.txt
+fo_settings.json
+sdk/
+shots/
+vosco-key.txt
+fo_voice_err.txt
+.fo_watch_pos
+
+.claude/settings.local.json
+CAPTAIN.md
+CLAUDE.local.md
+.fo_tts_until

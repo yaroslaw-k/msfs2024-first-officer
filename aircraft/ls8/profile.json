@@ -1,0 +1,39 @@
+{
+ "name": "DG LS8-18 (glider)",
+ "short": "LS8",
+ "match": [
+  "ls8"
+ ],
+ "engine": "none",
+ "flap_labels": [],
+ "vle": 0,
+ "vfe": [],
+ "vne": 151,
+ "clean_min": 0,
+ "fuel_low": 0,
+ "mach_changeover": 0.0,
+ "changeover_alt": 0,
+ "climb_n1_min": 0,
+ "climb_hint": "",
+ "level_off_hint": "",
+ "cruise_n1_hints": false,
+ "auto_flaps": false,
+ "fmc_event": "",
+ "fmc_keys": {},
+ "fmc_chars": {},
+ "buttons": {},
+ "lights": {},
+ "views": {
+  "home": [1, 1, "forward: towplane/runway, whole panel (≈ pilot's view)"],
+  "near": [1, 0, "same, closer to the panel"],
+  "panel": [2, 0, "instruments close-up: ASI (km/h), VNE placard, variometers, navigator, battery switches"],
+  "radio": [2, 1, "panel + radio/transponder (COM, XPDR, BARO) below"],
+  "left": [2, 2, "left side: blue knob (airbrakes?), green (trim?), canopy"],
+  "right": [2, 3, "right side: black knob (gear?), canopy emergency release"]
+ },
+ "v1": 0,
+ "vr": 0,
+ "v2": 0,
+ "vt": 0,
+ "vref": 0
+}

@@ -1,0 +1,4 @@
+SimConnect==0.4.26
+sounddevice
+keyboard
+websockets>=14

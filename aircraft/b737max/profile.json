@@ -1,0 +1,370 @@
+{
+  "name": "Boeing 737 MAX 8 (BBJ)",
+  "short": "737",
+  "match": [
+    "737 max",
+    "737-8",
+    "b38m",
+    "n738b"
+  ],
+  "engine": "jet",
+  "flap_labels": [
+    "UP",
+    "1",
+    "2",
+    "5",
+    "10",
+    "15",
+    "25",
+    "30",
+    "40"
+  ],
+  "vfe": [
+    250,
+    250,
+    250,
+    210,
+    200,
+    190,
+    175,
+    162
+  ],
+  "vle": 270,
+  "fuel_low": 3000,
+  "auto_flaps": false,
+  "fmc_event": "FMC_EV_{}_1",
+  "fmc_keys": {
+    "INIT": "INIT",
+    "RTE": "RTE",
+    "LEGS": "LEGS",
+    "DEPARR": "DEPARR",
+    "HOLD": "HOLD",
+    "PROG": "PROG",
+    "EXEC": "EXEC",
+    "MENU": "MENU",
+    "N1LIMIT": "N1LIMIT",
+    "FIX": "FIX",
+    "PREVPAGE": "PREVPAGE",
+    "NEXTPAGE": "NEXTPAGE",
+    "CLR": "CLR",
+    "DEL": "DEL",
+    "VNAV": "VNAV",
+    "ATC": "ATC",
+    "FMCCOM": "FMCCOM",
+    "DEP": "DEPARR",
+    "ARR": "DEPARR",
+    "PREV": "PREVPAGE",
+    "NEXT": "NEXTPAGE",
+    "N1": "N1LIMIT",
+    "IDX": "INIT",
+    "INITREF": "INIT",
+    "CLB": "VNAV",
+    "PERF": "INIT",
+    "L1": "L1",
+    "L2": "L2",
+    "L3": "L3",
+    "L4": "L4",
+    "L5": "L5",
+    "L6": "L6",
+    "R1": "R1",
+    "R2": "R2",
+    "R3": "R3",
+    "R4": "R4",
+    "R5": "R5",
+    "R6": "R6"
+  },
+  "fmc_chars": {
+    "A": "A",
+    "B": "B",
+    "C": "C",
+    "D": "D",
+    "E": "E",
+    "F": "F",
+    "G": "G",
+    "H": "H",
+    "I": "I",
+    "J": "J",
+    "K": "K",
+    "L": "L",
+    "M": "M",
+    "N": "N",
+    "O": "O",
+    "P": "P",
+    "Q": "Q",
+    "R": "R",
+    "S": "S",
+    "T": "T",
+    "U": "U",
+    "V": "V",
+    "W": "W",
+    "X": "X",
+    "Y": "Y",
+    "Z": "Z",
+    "0": "0",
+    "1": "1",
+    "2": "2",
+    "3": "3",
+    "4": "4",
+    "5": "5",
+    "6": "6",
+    "7": "7",
+    "8": "8",
+    "9": "9",
+    ".": "DOT",
+    "/": "DIV",
+    "-": "PLUSMINUS",
+    "+": "PLUSMINUS",
+    " ": "SP"
+  },
+  "buttons": {
+    "at": [
+      "FCC_AUTOTHROTTLE",
+      1
+    ],
+    "n1": "FCC_N1",
+    "speed": "FCC_SPEED",
+    "lvlchg": "FCC_LVL_CHG",
+    "vnav": "FCC_VNAV",
+    "lnav": "FCC_LNAV",
+    "hdgsel": "FCC_HDG_SEL",
+    "vorloc": "FCC_VOR_LOC",
+    "app": "FCC_APP",
+    "althld": "FCC_ALT_HLD",
+    "vs": "FCC_VS",
+    "cmda": "FCC_CMD_1",
+    "cmdb": "FCC_CMD_2",
+    "cwsa": "FCC_CWS_1",
+    "cwsb": "FCC_CWS_2",
+    "apdisc": "FCC_DISENGAGE",
+    "fd1": [
+      "FCC_FD_1",
+      1
+    ],
+    "fd2": [
+      "FCC_FD_2",
+      1
+    ],
+    "changeover": "FCC_CHANGEOVER",
+    "spdintv": "FCC_SPEED_INTERVENTION",
+    "altintv": "FCC_ALTITUDE_INTERVENTION",
+    "toga": "ENGINE_TOGA_1",
+    "autobrake": [
+      "FWD_PDSTL_AUTOBRAKE",
+      1
+    ],
+    "probeheat_a": [
+      "PROBE_HEAT_A",
+      1
+    ],
+    "probeheat_b": [
+      "PROBE_HEAT_B",
+      1
+    ],
+    "wai": [
+      "ANTI_ICE_WING",
+      0
+    ],
+    "eai1": [
+      "ANTI_ICE_ENG_1",
+      0
+    ],
+    "eai2": [
+      "ANTI_ICE_ENG_2",
+      0
+    ],
+    "turnoff_l": [
+      "LIGHTING_RUNWAY_TURNOFF_LIGHT_L",
+      0
+    ],
+    "turnoff_r": [
+      "LIGHTING_RUNWAY_TURNOFF_LIGHT_R",
+      0
+    ],
+    "taxi": [
+      "LIGHTING_TAXI_LIGHT_GEAR",
+      0
+    ],
+    "apu": [
+      "ENGINE_APU",
+      0
+    ],
+    "speedbrake": "HANDLING_SPEED_BRAKES",
+    "belts": [
+      "PASSENGER_FASTEN_BELTS",
+      2
+    ],
+    "crossfeed": [
+      "FUEL_VALVE_CROSSFEED",
+      0
+    ],
+    "ldg_l": [
+      "LIGHTING_LANDING_LIGHT_FIXED_L",
+      1
+    ],
+    "ldg_r": [
+      "LIGHTING_LANDING_LIGHT_FIXED_R",
+      1
+    ],
+    "steady": [
+      "LIGHTING_POSITION_LIGHT",
+      0
+    ],
+    "strobe": [
+      "LIGHTING_POSITION_LIGHT",
+      2
+    ],
+    "apu_on": [
+      "ENGINE_APU",
+      1
+    ],
+    "apu_off": [
+      "ENGINE_APU",
+      2
+    ],
+    "ab_rto": [
+      "FWD_PDSTL_AUTOBRAKE",
+      0
+    ],
+    "ab_off": [
+      "FWD_PDSTL_AUTOBRAKE",
+      1
+    ],
+    "ab_1": [
+      "FWD_PDSTL_AUTOBRAKE",
+      2
+    ],
+    "ab_2": [
+      "FWD_PDSTL_AUTOBRAKE",
+      3
+    ],
+    "ab_3": [
+      "FWD_PDSTL_AUTOBRAKE",
+      4
+    ],
+    "ab_max": [
+      "FWD_PDSTL_AUTOBRAKE",
+      5
+    ]
+  },
+  "views": {
+    "home": [
+      2,
+      3,
+      "forward: runway, MCP, all displays (≈ default pilot view)"
+    ],
+    "mcp": [
+      2,
+      3,
+      "same as home: MCP at top center"
+    ],
+    "pfd": [
+      2,
+      0,
+      "left pilot PFD and ND close-up, FMA"
+    ],
+    "cdu": [
+      2,
+      1,
+      "left CDU, AUTO BRAKE, FUEL FLOW"
+    ],
+    "fo": [
+      2,
+      2,
+      "right pilot displays, lower DU, right CDU"
+    ],
+    "pedestal": [
+      2,
+      4,
+      "thrust levers, flaps, spoilers, trim, radios"
+    ],
+    "overhead": [
+      2,
+      6,
+      "whole overhead; row of lights at the bottom (2560×1440: LANDING ~800-900,1300; TAXI ~1075; APU ~1120; POSITION ~1660)"
+    ],
+    "aft": [
+      2,
+      7,
+      "aft overhead: IRS (position), ELT"
+    ],
+    "radio": [
+      2,
+      5,
+      "aft pedestal: COM/NAV, transponder, ADF, fire handles (APU, engines)"
+    ]
+  },
+  "lights": {
+    "landing": {
+      "on": [
+        [
+          "LIGHTING_LANDING_LIGHT_FIXED_L",
+          1
+        ],
+        [
+          "LIGHTING_LANDING_LIGHT_FIXED_R",
+          1
+        ]
+      ],
+      "off": [
+        [
+          "LIGHTING_LANDING_LIGHT_FIXED_L",
+          0
+        ],
+        [
+          "LIGHTING_LANDING_LIGHT_FIXED_R",
+          0
+        ]
+      ]
+    },
+    "taxi": {
+      "on": [
+        [
+          "LIGHTING_TAXI_LIGHT_GEAR",
+          0
+        ]
+      ],
+      "off": [
+        [
+          "LIGHTING_TAXI_LIGHT_GEAR",
+          1
+        ]
+      ]
+    },
+    "turnoff": {
+      "on": [
+        [
+          "LIGHTING_RUNWAY_TURNOFF_LIGHT_L",
+          0
+        ],
+        [
+          "LIGHTING_RUNWAY_TURNOFF_LIGHT_R",
+          0
+        ]
+      ],
+      "off": [
+        [
+          "LIGHTING_RUNWAY_TURNOFF_LIGHT_L",
+          1
+        ],
+        [
+          "LIGHTING_RUNWAY_TURNOFF_LIGHT_R",
+          1
+        ]
+      ]
+    },
+    "strobe": {
+      "on": [
+        [
+          "LIGHTING_POSITION_LIGHT",
+          2
+        ]
+      ],
+      "off": [
+        [
+          "LIGHTING_POSITION_LIGHT",
+          0
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./fo.cmd *)",
+      "Bash(./fo.cmd)",
+      "Bash(export PYTHONIOENCODING=utf-8)",
+      "Bash(bash fo_watch.sh)",
+      "PowerShell(.\\fo.cmd *)",
+      "PowerShell(.\\fo.cmd)",
+      "PowerShell(& .\\fo.cmd *)"
+    ]
+  }
+}

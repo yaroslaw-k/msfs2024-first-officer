@@ -1,0 +1,112 @@
+"""Offline tests of the always-listen phrase detector (fo_voice.AlwaysListen.step) — no mic, no network.
+Run: .venv\\Scripts\\python.exe tests\\test_voice.py
+"""
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import fo_voice  # noqa: E402
+
+
+class Out:
+    def __init__(self):
+        self.lines = []
+
+    def heard(self, t):
+        self.lines.append(("heard", t))
+
+    def status(self, t):
+        self.lines.append(("status", t))
+
+
+def make(tmp_flag=None):
+    al = fo_voice.AlwaysListen("key", Out(), level=600)
+    al.events = []
+
+    def press(pre=()):
+        al.active = {"q": fo_voice.queue.Queue(), "t0": time.time(), "cancelled": False}
+        for c in pre:
+            al.active["q"].put(c)
+        al.events.append(("press", len(pre)))
+
+    def release():
+        al.active = None
+        al.events.append(("release",))
+
+    def cancel():
+        al.active = None
+        al.events.append(("cancel",))
+
+    al.press, al.release, al.cancel = press, release, cancel
+    al.tts_busy = lambda: bool(tmp_flag and tmp_flag[0])
+    return al
+
+
+def feed(al, rms, n=1):
+    for _ in range(n):
+        al.step(b"\0\0" * 10, rms)
+
+
+def test_quiet_room_never_starts():
+    al = make()
+    feed(al, 80, 50)
+    assert al.events == []
+
+
+def test_phrase_starts_with_preroll_and_ends_after_silence():
+    al = make()
+    feed(al, 80, 5)
+    feed(al, 3000, 2)
+    assert al.events == [("press", 3)], al.events          # 300 ms before the start kept
+    feed(al, 3000, 8)                                      # ~1 s of speech
+    feed(al, 80, 7)
+    assert al.events == [("press", 3)]                     # 700 ms of quiet: still the same phrase
+    feed(al, 80, 1)
+    assert al.events[-1] == ("release",), al.events
+
+
+def test_short_click_is_dropped():
+    al = make()
+    feed(al, 3000, 2)                                      # 200 ms bang
+    feed(al, 80, 8)
+    assert al.events == [("press", 2), ("cancel",)], al.events
+
+
+def test_single_loud_frame_does_not_start():
+    al = make()
+    for _ in range(10):
+        feed(al, 3000, 1)
+        feed(al, 80, 1)
+    assert al.events == []
+
+
+def test_muted_while_window_speaks():
+    flag = [True]
+    al = make(flag)
+    feed(al, 3000, 10)
+    assert al.events == []
+    flag[0] = False
+    feed(al, 3000, 2)
+    assert al.events == [("press", 3)]
+
+
+def test_noise_floor_raises_threshold():
+    al = make()
+    feed(al, 500, 200)                                     # steady engine noise just under the level
+    assert al.events == []
+    assert al.noise > 400
+    feed(al, 900, 5)                                       # noise got a bit louder: still below 3 x floor
+    assert al.events == [], al.events
+    feed(al, 4000, 2)                                      # a voice over it
+    assert al.events and al.events[0][0] == "press"
+
+
+if __name__ == "__main__":
+    n = 0
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+            print("ok", name)
+            n += 1
+    print(f"{n} tests passed")
