@@ -18,6 +18,7 @@ import asyncio
 import json
 import os
 import queue
+import re
 import struct
 import sys
 import threading
@@ -88,6 +89,44 @@ class Out:
         print(f"[ptt] {text}", flush=True)
         if self.to_window:
             self._post("ptt status " + text)
+
+
+def read_tts(path=TTS_FLAG):
+    """.fo_tts_until: first line - until when the window speaks; then "time<TAB>text" of the last 20 s."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return 0.0, []
+    try:
+        until = float(lines[0].strip() or 0) if lines else 0.0
+    except ValueError:
+        until = 0.0
+    said = []
+    for ln in lines[1:]:
+        t, _, x = ln.partition(chr(9))
+        try:
+            said.append((float(t), x))
+        except ValueError:
+            pass
+    return until, said
+
+
+def _words(text):
+    return re.findall(r"[a-zа-яё]+|\d+", text.lower().replace("ё", "е"))
+
+
+def is_echo(text, said):
+    """The recognized phrase is the window's own speech: every word (but at most one in five of a long phrase)
+    was in what the window said in the last seconds. Numbers are neutral: the recognizer writes callouts as
+    digits («500»), the window says words. A phrase of numbers only, heard while the window speaks - echo."""
+    heard = _words(text)
+    if not heard:
+        return True
+    spoken = {w for _, x in said for w in _words(x)}
+    own = [w for w in heard if not w.isdigit()]
+    unknown = [w for w in own if w not in spoken]
+    return not unknown or (len(own) >= 5 and len(unknown) <= len(own) // 5)
 
 
 # ------------------------------------------------------------------ one utterance -> text
@@ -336,6 +375,11 @@ class PushToTalk:
             asyncio.ensure_future(self._warm_up())
         if a["cancelled"]:
             return
+        if text and a.get("echo"):
+            _, said = read_tts()
+            if is_echo(text, [x for x in said if x[0] >= a["t0"] - 10]):
+                self.out.status(f"эхо окна, пропускаю: {text}")
+                return
         if text:
             self.out.heard(text)
         else:
@@ -413,16 +457,18 @@ class AlwaysListen(PushToTalk):
     """No key: an energy detector cuts the mic into phrases. A phrase starts after 2 loud frames (200 ms,
     with 300 ms of audio before it kept), ends after END_SILENCE_MS of quiet; less than MIN_SPEECH_MS of
     loud audio = noise, dropped. The threshold is max(level, 3 x noise floor); the floor follows the quiet
-    background (engine noise through speakers raises it). While the window speaks (.fo_tts_until) the mic is
-    ignored, or the first officer would hear himself. Headphones are still the better choice."""
+    background (engine noise through speakers raises it). While the window speaks (.fo_tts_until) the mic keeps
+    recording (09.12: muting it lost the captain's commands in a stream of warnings), and a phrase heard then is
+    dropped only if its text is the window's own speech (is_echo). Headphones are still the better choice."""
 
     END_SILENCE_MS = 800
     MIN_SPEECH_MS = 400
     PREROLL = 3
 
-    def __init__(self, key, out, level=600, mic=None):
+    def __init__(self, key, out, level=600, mic=None, headphones=False):
         super().__init__(key, out, ptt_key="", mic=mic)
         self.level = level
+        self.headphones = headphones   # the mic cannot hear the window: no echo check at all
         self.noise = level / 3.0
         self.loud = 0               # consecutive loud frames before a phrase starts
         self.quiet_ms = 0
@@ -431,14 +477,12 @@ class AlwaysListen(PushToTalk):
         self.tts_check = (0.0, 0.0)  # (checked at, speaking until)
 
     def tts_busy(self):
+        if self.headphones:
+            return False
         now = time.time()
         at, until = self.tts_check
         if now - at > 0.2:
-            try:
-                with open(TTS_FLAG) as f:
-                    until = float(f.read().strip() or 0)
-            except (OSError, ValueError):
-                until = 0.0
+            until = read_tts()[0]
             self.tts_check = (now, until)
         return now < until + 0.3
 
@@ -455,21 +499,24 @@ class AlwaysListen(PushToTalk):
         a = self.active
         if a is None:
             self.pre = (self.pre + [data])[-self.PREROLL:]
-            if self.tts_busy():
-                self.loud = 0
-                return
+            busy = self.tts_busy()
             if rms > thr:
                 self.loud += 1
                 if self.loud >= 2:
                     self.loud, self.quiet_ms, self.speech_ms = 0, 0, 2 * FRAME_MS
                     pre, self.pre = self.pre, []
                     self.press(pre)
+                    if self.active is not None and busy:
+                        self.active["echo"] = True
             else:
                 self.loud = 0
-                self.noise = 0.95 * self.noise + 0.05 * rms      # the floor follows the quiet background
+                if not busy:                                     # the window's voice is not background noise
+                    self.noise = 0.95 * self.noise + 0.05 * rms  # the floor follows the quiet background
             return
         if a["cancelled"]:
             return
+        if not a.get("echo") and self.tts_busy():
+            a["echo"] = True          # the window spoke during the phrase: check the text for its own echo
         a["q"].put(data)
         if rms > thr:
             self.quiet_ms = 0
@@ -575,7 +622,8 @@ def main():
     out = Out(to_window=not args.print)
     try:
         if args.always or cfg.get("listen") == "always":
-            AlwaysListen(key, out, args.level or int(cfg.get("vad_level", 600)), cfg.get("mic")).run()
+            AlwaysListen(key, out, args.level or int(cfg.get("vad_level", 600)), cfg.get("mic"),
+                         headphones=str(cfg.get("headphones", "off")).lower() in ("on", "true", "1")).run()
         else:
             PushToTalk(key, out, cfg.get("ptt_key", "left ctrl"), cfg.get("mic")).run()
     except KeyboardInterrupt:

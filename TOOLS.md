@@ -162,6 +162,7 @@ Only via `fo.cmd`. The copilot window (`fo-window.cmd`) must be running — it i
 | `ptt_key` | key name | for `ptt`, default `left ctrl` (names from the `keyboard` library) |
 | `mic` | number \| `default` | microphone (`.venv\Scripts\python.exe fo_voice.py --devices`) |
 | `vad_level` | number | for `always`: speech threshold (600) |
+| `headphones` | `on` \| `off` | for `always`: `on` — in headphones, every phrase goes through; `off` — speakers, the window's own echo is dropped |
 
 ## Captain's voice input (`fo_voice.py`)
 
@@ -172,7 +173,10 @@ A voice command = a chat command. There is no quick parsing in the window: I dec
 **Input mode — `listen`** (`fo settings`, `fo set listen …`): `ptt` — hold a key (default), `always` — listens
 all the time, no key, `off` — no voice input. In `always` a phrase is delimited by a loudness threshold (`vad_level`, default
 600, plus adaptation to background noise): start — 200 ms loud, end — 800 ms of silence, under 400 ms of speech — noise. While
-the window is speaking itself (estimated from phrase length, file `.fo_tts_until`), the microphone is ignored so it does not hear itself. Better
+the window is speaking itself (estimated from phrase length, file `.fo_tts_until` — it also holds what was said in the last 20 s), the
+microphone **keeps recording**, and a phrase heard then is dropped only if its text is the window's own speech (`Голос: эхо окна,
+пропускаю: …`). Until 09.12 the mic was muted instead — in a stream of warnings on a hand-flown approach «speedbrakes» was lost.
+`fo set headphones on` — the captain is in headphones: no echo check at all. Better
 with headphones: sim sound from speakers produces garbage phrases and extra recognition requests. Picks up noise — `fo set vad_level 1200`,
 does not hear — `400`. Offline detector tests: `tests\test_voice.py`.
 

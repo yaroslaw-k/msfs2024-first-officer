@@ -155,3 +155,12 @@ Tests: `tests/test_advisor.py` 55, `tests/test_voice.py` 6. Verified live in Fre
 36. ✅ «TAKEOFF CONFIG»: on the ground, takeoff thrust (N1 > 70 %) or the roll (IAS > 40 and accelerating) below V1 with flaps outside
     the profile's `takeoff_flaps` → warn + voice (737 1…25, CJ4 0/15, C172 UP/10).
 37. ✅ RA callouts only with VS < −300 (not in level flight over hills).
+38. ✅ Always-listen no longer mutes the mic while the window speaks (09.12 free flight, 737 off a short strip: during a stream of
+    STALL/SINK RATE/callouts «speedbrakes» was never even recorded). It records, and drops a phrase only if its text is the window's
+    own speech (`is_echo`); `fo set headphones on` — no echo check at all.
+
+## Found 09.12 (free flight, 737 off a short strip at 7 400 ft)
+
+- After a crash the sim puts the aircraft back in the air, then on the ground — the window logs «ПЕРЕНОС» and a below-FL100 «РУД назад»
+  for that frame. Noise; detect the crash reset (a jump right after a ground contact) and stay quiet.
+- «STALL» was repeated every 3 s for 20 s in a 50–70° bank — correct, but it drowns everything else; once per 10 s while it holds.

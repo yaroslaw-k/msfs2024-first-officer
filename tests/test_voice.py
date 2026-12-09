@@ -81,14 +81,33 @@ def test_single_loud_frame_does_not_start():
     assert al.events == []
 
 
-def test_muted_while_window_speaks():
+def test_records_while_window_speaks_and_marks_echo():
+    # 09.12: muting the mic while the window spoke lost «speedbrakes» in a stream of warnings
     flag = [True]
     al = make(flag)
-    feed(al, 3000, 10)
-    assert al.events == []
-    flag[0] = False
     feed(al, 3000, 2)
-    assert al.events == [("press", 3)]
+    assert al.events == [("press", 2)], al.events
+    assert al.active.get("echo") is True                  # the text will be checked against the window's speech
+    flag[0] = False
+    al.active = None
+    feed(al, 80, 3)
+    feed(al, 3000, 2)
+    assert not al.active.get("echo")
+
+
+def test_echo_filter():
+    said = [(0, "five hundred"), (0, "sink rate"), (0, "Скорость 145 и падает, нос чуть ниже — держи 160")]
+    assert fo_voice.is_echo("Sink rate.", said)
+    assert fo_voice.is_echo("500", said)                  # callouts come back as digits
+    assert fo_voice.is_echo("скорость 145 и падает нос чуть ниже", said)
+    assert not fo_voice.is_echo("Speed brakes.", said)
+    assert not fo_voice.is_echo("sink rate speedbrakes", said)
+    assert not fo_voice.is_echo("Курс 270", said)
+
+
+def test_headphones_never_busy():
+    al = fo_voice.AlwaysListen("key", Out(), level=600, headphones=True)
+    assert al.tts_busy() is False
 
 
 def test_noise_floor_raises_threshold():

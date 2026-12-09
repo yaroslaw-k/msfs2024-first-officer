@@ -154,7 +154,8 @@ DEFAULTS = dict(minimums=200, flaps_up_agl=400,
                 voice_rate=1, ptt_key="left ctrl", mic=None,
                 language="en",          # the first officer's chat language: en | ru (the window itself is Russian)
                 listen="ptt",           # voice input: ptt (hold a key) | always (always listening) | off
-                vad_level=600)          # always: speech loudness threshold (RMS int16); higher = speak louder
+                vad_level=600,          # always: speech loudness threshold (RMS int16); higher = speak louder
+                headphones="off")       # always: on = the mic cannot hear the window, no echo filtering
 
 # the settings a player is expected to touch (fo settings / fo set) — the rest have sane defaults
 USER_SETTINGS = {
@@ -164,8 +165,9 @@ USER_SETTINGS = {
     "voice_en": None, "voice_ru": None,
     "listen": ("ptt", "always", "off"),
     "ptt_key": None, "mic": None, "vad_level": None,
+    "headphones": ("on", "off"),
 }
-TTS_FLAG = os.path.join(HERE, ".fo_tts_until")   # until when the window is speaking (always-listen mutes the mic)
+TTS_FLAG = os.path.join(HERE, ".fo_tts_until")   # until when the window speaks + what it said (always-listen echo filter)
 
 
 def make_cfg(aircraft_id=fo_aircraft.GENERIC, settings=None, profiles=None):
@@ -335,15 +337,19 @@ class Voices:
             fo_log("err", f"голос не запустился: {e}", speak=False)
 
     busy_until = 0.0
+    said = ()
 
     def _busy(self, text, urgent):
-        """Rough end of speech (SAPI speaks async, ~13 chars/s) -> .fo_tts_until for always-listen."""
+        """Rough end of speech (SAPI speaks async, ~13 chars/s) + what was said in the last 20 s ->
+        .fo_tts_until. Always-listen keeps recording while the window speaks (09.12: with a stream of warnings the
+        mic was muted for minutes and «speedbrakes» was lost) and drops a phrase only if it is the window's own echo."""
         now = time.time()
         start = now if urgent else max(now, self.busy_until)
         self.busy_until = start + len(text) / 12.0 + 0.8
+        self.said = tuple((t, x) for t, x in self.said if now - t < 20) + ((now, text),)
         try:
-            with open(TTS_FLAG, "w") as f:
-                f.write(f"{self.busy_until:.2f}")
+            with open(TTS_FLAG, "w", encoding="utf-8") as f:
+                f.write(f"{self.busy_until:.2f}\n" + "".join(f"{t:.1f}\t{x}\n" for t, x in self.said))
         except OSError:
             pass
 
@@ -1135,6 +1141,7 @@ class FirstOfficer:
             ("ptt_key", c.ptt_key, "клавиша push-to-talk (имя из библиотеки keyboard: left ctrl, f13, …)"),
             ("mic", c.mic if c.mic is not None else "по умолчанию", "микрофон (номер из fo_voice.py --devices)"),
             ("vad_level", c.vad_level, "always: порог речи; ловит шум — больше, не слышит — меньше"),
+            ("headphones", c.headphones, "always: on — в наушниках, слушаю всё; off — динамики, отсеиваю своё эхо"),
         ]
         out = ["Настройки (fo set <ключ> <значение>):"]
         out += [f"  {k:<10} {v!s:<26} {d}" for k, v, d in rows]
@@ -1174,7 +1181,7 @@ class FirstOfficer:
             else:
                 VOICE.ru_v = nv
                 VOICE.ru("Второй пилот на связи")
-        elif k in ("listen", "ptt_key", "mic", "vad_level"):
+        elif k in ("listen", "ptt_key", "mic", "vad_level", "headphones"):
             PTT.stop()
             note = " — " + (PTT.start() if self.cfg.listen != "off" else "голосовой ввод выключен")
         elif k == "language":
