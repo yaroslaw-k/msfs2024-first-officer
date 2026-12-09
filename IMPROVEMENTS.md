@@ -126,14 +126,32 @@ the sim knows all the new simvars (CJ4: VS0 90, VS1 105, VR 115, VC 451), the ol
     `STALL WARNING`. `fo btn <word> on|off` respects inverted switches. `fo aircraft auto` rereads the folders.
 23. ✅ New type learning protocol — `aircraft/NEW_TYPE.md`, template `aircraft/_template/` with `lights`/`views`.
 
-Remaining (found by the protocol agent 09.12):
-- `fo ice …` and `fo seatbelt …` do not read the profile — on the 737 the K-events do not work, and the window advises «ice eng on?».
-  Do it like the lights: a profile field (anti-ice, seatbelts) → input events.
-- A broken `profile.json` (JSON or an unknown field) crashes `load_all` → the window does not start. Catch it and write a `[warn]`,
-  keeping the other types.
-- `fmc_keys` replaces the CJ4 layout entirely; `fo help` and TOOLS on the FMC are written for the CJ4.
-- `set_bool` sends TOGGLE on failure — on a type where the simvar does not follow the switch, it may click blindly.
-- The CJ4 profile has no `buttons` (TOGA `ENGINE_TOGA_PUSH` — via `fo btn ENGINE_TOGA_PUSH 1`).
-- **TAKEOFF CONFIG** in the window: on the ground N1 > 70 % (or IAS > 40) and flaps outside takeoff positions (`flap_labels`/profile: 737 — 1…25,
-  CJ4 — 15) → voice immediately. On 09.12 the 737 took off with UP, I noticed at 101 kt.
-- RA callouts 1000/500/300… also sound in level flight over terrain (09.12, 1 500 ft above hills) — only with VS < −300.
+Remaining (found by the protocol agent 09.12) — see "Done 2026-12-09 (evening)" below for what was fixed. Still open:
+- The CJ4 profile has no `buttons` (TOGA `ENGINE_TOGA_PUSH` — via `fo btn ENGINE_TOGA_PUSH 1`, not verified).
+- TOOLS on the FMC is still written around the CJ4 (`fo fmc` without arguments now lists the current type's keys).
+
+## Done 2026-12-09 (evening): bugs from flight KSFO → KLAX and the protocol agent's list
+
+Tests: `tests/test_advisor.py` 55, `tests/test_voice.py` 6. Verified live in Free Flight on the 737: `alt 12000` moves the MCP window
+(snapshot), `xpdr stby|alt`, `belts on`, `ice eng on|off` (simvar), voice started with `--parent` and exits 0.2 s after its parent.
+
+24. ✅ Voice "transcription_unavailable": the retry is shown as `Голос: распознаю ещё раз… (…, поток открыт N с назад)` — not as a
+    failure; a loss is only `не распознано: …`. The warm stream is renewed every 5 min (was 10); the stream age is in the line to see
+    whether old warm streams are the ones that fail.
+25. ✅ Orphaned `fo_voice.py`: the window starts it with `--parent <pid>`, it exits ~2 s after the window is gone.
+26. ✅ Transition altitude by region: North America 18 000 / FL180, Australia 10 000 / FL110, elsewhere the setting; `fo ta 18000 [FL180]`
+    pins it for the session, `fo ta auto` — back. (From the FMC `TRANS ALT` — not done.)
+27. ✅ 737 `alt`: profile field `alt_event` (`FCC_ALTITUDE_SEL`) — `alt` sets the MCP window too.
+28. ✅ FL100 and TA/TL calls once per crossing (re-armed 300 ft on the other side). Found on the way: the window setting `lights` had the
+    same name as the profile's light switches and was overwritten — CJ4/C172 never switched lights at 10 000; renamed `fl100_lights`.
+29. ✅ Profile `autothrottle`: below FL100 quiet while the MCP speed target is ≤ 250, otherwise «скорость на MCP X — поставь ≤ 250».
+30. ✅ «AUTOPILOT DISCONNECT» `[warn]` + voice on an uncommanded disconnect; `ap on` and `btn cmda|cmdb` re-check `AUTOPILOT MASTER` after
+    2.5 s (✗ if it dropped).
+31. ✅ `fo_log.txt` session marker `===== YYYY-MM-DD сессия =====`.
+32. ✅ `xpdr stby|on|alt|off` (simvar `TRANSPONDER STATE:1`, readback).
+33. ✅ `ice` / `belts` from the profile (`ice`, `seatbelts` — panel switches like `lights`).
+34. ✅ A broken `profile.json` is skipped with `[warn] Профиль пропущен: …`, the other types load.
+35. ✅ `set_bool`: a toggle that did not confirm is toggled back (no blind clicking on types whose simvar does not follow the switch).
+36. ✅ «TAKEOFF CONFIG»: on the ground, takeoff thrust (N1 > 70 %) or the roll (IAS > 40 and accelerating) below V1 with flaps outside
+    the profile's `takeoff_flaps` → warn + voice (737 1…25, CJ4 0/15, C172 UP/10).
+37. ✅ RA callouts only with VS < −300 (not in level flight over hills).

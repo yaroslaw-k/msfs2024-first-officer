@@ -37,7 +37,14 @@ aircraft/
   `lights` — light switches of the type (`{"landing": {"on": [["EVENT", 1], …], "off": [...]}}`): then `fo lights`, the window routine and
   landing lights at FL100 press these instead of K-events, and do not check simvar `LIGHT *` (737: light K-events do not work, the simvars lie);
   `views` — cockpit camera views for `fo look` (word → `[type, index, "what is visible"]`, `home` is mandatory);
+  `autothrottle` — the type holds the MCP speed itself (737): the below-FL100 warning is quiet while the AP speed target is within
+  the limit, and names the MCP speed instead of "throttles back"; `alt_event` — input event of the MCP altitude window (737
+  `FCC_ALTITUDE_SEL`: there the K-event `AP_ALT_VAR_SET_ENGLISH` moves only the simvar, the MCP keeps the old value and the AP
+  levels there — KSFO 09.12); `ice`, `seatbelts` — anti-ice / seat belt sign as panel switches, same format as `lights`
+  (`ice`: `eng`/`wing`/`ws`); `takeoff_flaps` — detents a takeoff is allowed with (labels) → «TAKEOFF CONFIG» in the window;
   `v1 vr v2 vt vref` — default values.
+- A broken `profile.json` (bad JSON, unknown field) is skipped with `[warn] Профиль пропущен: …` at the window start — the other
+  types and the window keep working.
 - `fo_settings.json`: general window settings at the top, V-speeds — per type in `"aircraft": {"cj4": {...}}`.
   Type limits are not written to the settings — only to `profile.json`.
 - Only what was verified in flight goes into the profile. Guesses — into `AIRCRAFT.md`, marked "not verified".
@@ -69,18 +76,27 @@ Only via `fo.cmd`. The copilot window (`fo-window.cmd`) must be running — it i
 
 - AP: `ap on|off`, `fd on|off`, `yd on`, `hdg 270 [L|R]` (bug + HDG mode; for a turn > 45° with AP on, the window itself keeps
   the bug 45° ahead of the heading in the correct direction until it arrives; `L`/`R` — force the direction; it gives up if the bug
-  was turned by hand or a new `hdg`/`bug` arrived), `bug 270` (bug only), `alt 12000`/`alt FL250`,
+  was turned by hand or a new `hdg`/`bug` arrived), `bug 270` (bug only), `alt 12000`/`alt FL250` (on a type with `alt_event` — also the MCP window),
   `alt hold`, `vs -1500`, `flc 250` / `flc M0.72` (engage FLC and set the target), `spd 250` (AP on IAS),
   `mach 0.72` (AP on Mach), `nav`, `nav fms|vor`, `apr`, `crs 270`.
-- Radio: `com1 118.5`, `com1 stby 121.8`, `swap com1`, `nav1 110.3`, `xpdr 7000`, `baro std|qnh|1013`.
-- Systems: `ice eng|wing|ws|all on|off`, `gear up|down`, `flaps up|15|35`, `spoilers on|off|arm`, `pbrake on|off`,
+  `ap on` and `btn cmda|cmdb` check `AUTOPILOT MASTER` 2.5 s later: «✗ AP отключился через N с» = it dropped (09.12 on the 737:
+  CMD A on a hand-flown final dropped after 6 s). A disconnect nobody asked for (not `ap off`/`btn apdisc`/`ap_guard`) is a
+  `[warn] AUTOPILOT DISCONNECT — AP отключился сам …` with voice — after it the captain is hand-flying: trim, and on the 737 the
+  A/T adds thrust and pitches the nose up.
+- Radio: `com1 118.5`, `com1 stby 121.8`, `swap com1`, `nav1 110.3`, `xpdr 7000`, `xpdr stby|on|alt|off` (simvar `TRANSPONDER STATE:1`, ✓ 737 09.12), `baro std|qnh|1013`.
+- Transition: `ta` — what is in use; `ta 18000 [FL180]` — for this session; `ta auto` — back. By default: North America
+  18 000 / FL180, Australia 10 000 / FL110 (by position), elsewhere the window setting (5 000 / 7 000). The routine's BARO STD/QNH
+  and the reposition check use it.
+- Systems: `ice eng|wing|ws|all on|off` (profile `ice` → panel switches), `belts on|off` (profile `seatbelts`), `gear up|down`, `flaps up|15|35`, `spoilers on|off|arm`, `pbrake on|off`,
   `lights landing taxi strobe nav beacon logo on|off`.
 - Window automation: `auto on|off` (gear, flaps, landing lights by phase), `routine on|off` (BARO at TA/TL, YD/STROBE/NAV
   after takeoff, LDG/TAXI after landing; log shows `Сам › …` (done by itself), result `[say] … сделано` (done) or
   `[warn] … не вышло` (failed)).
 - Callouts: `v V1 VR V2 [VT]` (VT — flap retraction speed from TAKEOFF REF, `auto` retracts flaps by it), `vref 110`, `min 200`.
 - Voice and window: `say <text> | <english phrase>` (to the window + aloud in English, voice David; without `| …` Irina reads the Russian),
-  `voice on|off|en|ru|test`, `log 20`.
+  `voice on|off|en|ru|test`, `log 20` (this session only).
+- **`fo_log.txt` keeps every session**, and its lines have only the time. A session starts with `===== YYYY-MM-DD сессия =====`;
+  search only after the last marker (09.12 I quoted "trim +70%" from another day's flight). Prefer `fo log N`.
 - Exploration: `get "SIMVAR" unit` (incl. `L:`), `get "ATC ID" string`, `setvar "L:VAR" unit value`, `event NAME [value]`.
 - FMC (left): `fmc <keys>` — idx, fpln, legs, perf, dir, dep, exec, clr, next, prev, msg, tun, l1..l6, r1..r6
   (no PROG key); `fmc type TEXT`; `fmc direct WPT [exec]` (not verified, did not work without a flight plan).
@@ -168,17 +184,21 @@ does not hear — `400`. Offline detector tests: `tests\test_voice.py`.
   (in .gitignore, do not print; without the key voice input is off, everything else works). Language is detected automatically; numbers arrive as digits
   («Курс 270.» (heading 270), «Высота 5000, скорость 240.» (altitude 5000, speed 240)).
 - Latency: opening a session takes ~3 s, so one session is kept open in advance (keepalive 25 s, refresh
-  every 10 min). From releasing Ctrl to text — 1.5–3.5 s (verified 08.12 on synthesized speech). The response does not wait for
+  every 5 min). From releasing Ctrl to text — 1.5–3.5 s (verified 08.12 on synthesized speech). The response does not wait for
   the server's final snapshot (that is another +4–5 s) — the text is taken when the `is_final` line has reached the end of speech.
 - Signals: high beep — recording started, low — released, long low — error/empty (details in the window `Голос: …` (voice: …)).
 - **08.12, first flight with voice:** PTT was silent — `keyboard` names left Ctrl `ctrl` (right — `right ctrl`), while
   the comparison was with `left ctrl`; now `left X` also matches `X`. Also an orphaned `fo_voice.py` from a previous
   window was hanging around (parent died, it lived on) — on "voice isn't working" check `Get-CimInstance Win32_Process` for extra
-  `fo_voice.py` (normal — a pair: venv launcher + python).
+  `fo_voice.py` (normal — a pair: venv launcher + python). **Fixed 09.12:** the window starts it with `--parent <pid>`, and it exits
+  ~2 s after the window is gone (it happened again 09.12 — every phrase came twice).
 - Failures 08.12: of ~31 phrases, 5 — `transcription_unavailable` (per Vosco docs: recognizer unavailable/refused/
   dropped the stream, audio was received), 1 — `no close frame` (network), DNS `getaddrinfo failed` on session open
   every few minutes. Now: session open — 3 attempts; on any phrase error the recorded audio is sent again
-  to a new stream (window shows `Голос: повтор распознавания (…)` (voice: retrying recognition), +3–5 s). Sessions are opened with `on_limit: takeover`
+  to a new stream (+3–5 s). Since 09.12 the window shows it as `Голос: распознаю ещё раз… (transcription_unavailable, поток
+  открыт N с назад)` — not a failure, the phrase usually follows (09.12: 7 of ~35 phrases, none lost); only `не распознано: …` is a
+  loss. The warm stream is renewed every 5 min (was 10); the stream age in that line is there to see whether old warm streams are
+  the ones that fail. Sessions are opened with `on_limit: takeover`
   — a second Vosco client on the same key will kick out our warm stream.
 - Recognition confuses words: «нафчуть перве» (= «NAV… чуть правее/левее», "NAV… a bit right/left"), «предки»/«підбрейк» (= спидбрейк, speedbrake),
   «Este» (= «есть», "got it"), «iOS» (= ILS), «Таксі» (taxi) — interpret by meaning and phase, ask again about doubtful numbers.
@@ -231,7 +251,12 @@ a background command with an until loop.
 - The window itself writes `[warn]`: reposition/skip with a summary and «ЧЕК после переноса», ALT SEL 0 with AP on, low fuel (<600 lb),
   icing with anti-ice off, IAS↔Mach changeover, fighting the AP, trim after AP disconnect, speeds (VFE/VLE,
   FL100, low), throttle (CLB in climb, CRU at level-off, N1 ±1% in cruise), COM1/transponder change, «скорость падает» (speed decreasing),
-  «NAV ВКЛ, а линия > 1 nm и не сближаемся». Data frozen > 4 s — warnings paused.
+  «NAV ВКЛ, а линия > 1 nm и не сближаемся», «AUTOPILOT DISCONNECT» (AP off without a command), «TAKEOFF CONFIG» (takeoff
+  thrust / the roll with flaps outside `takeoff_flaps`). Data frozen > 4 s — warnings paused.
+- Since 09.12: «TEN THOUSAND» and the TA/TL calls fire once per crossing (re-armed 300 ft on the other side; before, holding
+  10 000 gave three calls and three light switchings a second). RA callouts only with VS < −300 (not in level flight over hills).
+  The window setting for landing lights at 10 000 ft is `fl100_lights` (it was `lights`, the same name as the profile's light
+  switches, which overwrote it: on the CJ4/C172 the lights were never switched at 10 000).
 - Window since 09.12: status grouped in columns; **on the ground GS is large** (yellow > 20 kt, red > 30 kt), in the air the main one is IAS;
   icons in the log: 🎤 captain's voice, 🔊 my `say`, ❗ warnings, 📢 callouts (in `fo_log.txt` the line format is unchanged).
 - **Glider (since 09.12):** `state` — variometer (TE/netto m/s, 30 s average, MC, speed to fly, L/D) and «НА БУКСИРЕ» (on tow);

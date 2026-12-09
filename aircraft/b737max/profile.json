@@ -366,5 +366,52 @@
         ]
       ]
     }
-  }
+  },
+  "autothrottle": true,
+  "alt_event": "FCC_ALTITUDE_SEL",
+  "ice": {
+    "eng": {
+      "on": [
+        [
+          "ANTI_ICE_ENG_1",
+          0
+        ],
+        [
+          "ANTI_ICE_ENG_2",
+          0
+        ]
+      ],
+      "off": [
+        [
+          "ANTI_ICE_ENG_1",
+          1
+        ],
+        [
+          "ANTI_ICE_ENG_2",
+          1
+        ]
+      ]
+    }
+  },
+  "seatbelts": {
+    "on": [
+      [
+        "PASSENGER_FASTEN_BELTS",
+        2
+      ]
+    ],
+    "off": [
+      [
+        "PASSENGER_FASTEN_BELTS",
+        0
+      ]
+    ]
+  },
+  "takeoff_flaps": [
+    "1",
+    "5",
+    "10",
+    "15",
+    "25"
+  ]
 }

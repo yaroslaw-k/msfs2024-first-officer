@@ -145,7 +145,9 @@ VARS = [
 # Window settings for any aircraft. Type numbers (limits, V-speeds, thrust hints, FMC) come from the aircraft
 # profile (fo_aircraft.py, aircraft/<id>/profile.json) and are merged into the same cfg; see make_cfg().
 DEFAULTS = dict(minimums=200, flaps_up_agl=400,
-                gear_down_agl=1500, ta=5000, tl=7000, auto=True, auto_gear_down=True, lights=True,
+                gear_down_agl=1500, ta=5000, tl=7000, auto=True, auto_gear_down=True,
+                fl100_lights=True,      # landing lights off / on at 10 000 ft (was "lights": the profile's
+                                        # light switches of the same name overwrote it, 09.12)
                 ap_guard=True, routine=True, spd_limit=250, spd_limit_alt=10000,
                 aircraft_pin=None,
                 voice=True, voice_lang="en", voice_en="Microsoft David Desktop", voice_ru="Microsoft Irina Desktop",
@@ -403,7 +405,7 @@ class PushToTalkProcess:
             return "✗ нет ключа Vosco в vosco-key.txt"
         self.stopping = False
         with open(self.ERR_FILE, "w", encoding="utf-8") as err:
-            self.proc = subprocess.Popen([sys.executable, "-u", self.SCRIPT], cwd=HERE, stdin=subprocess.DEVNULL,
+            self.proc = subprocess.Popen([sys.executable, "-u", self.SCRIPT, "--parent", str(os.getpid())], cwd=HERE, stdin=subprocess.DEVNULL,
                                          stdout=subprocess.DEVNULL, stderr=err,
                                          env=dict(os.environ, PYTHONIOENCODING="utf-8"),
                                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -522,6 +524,17 @@ class Monitor(copilot.Copilot):
         fo = getattr(self.sim, "fo", None)
         return fo.glider() if fo else super().glider()
 
+    def transition(self):
+        fo = getattr(self.sim, "fo", None)
+        return fo.transition() if fo else super().transition()
+
+    def landing_lights(self, d):
+        # a type whose lights are switches (737): LIGHT LANDING does not follow them - the state is unknown
+        fo = getattr(self.sim, "fo", None)
+        if fo and "landing" in (getattr(fo.cfg, "lights", None) or {}):
+            return None
+        return super().landing_lights(d)
+
     def say(self, text, ru=None, urgent=False):
         fo_log("call", text.upper() + (f"  — {ru}" if ru else ""))
         VOICE.en(text, urgent)
@@ -535,6 +548,16 @@ class Monitor(copilot.Copilot):
 
 
 copilot.log = lambda m: fo_log("info", m)
+
+
+def region_transition(lat, lon):
+    """(TA, TL) for regions with one fixed value, else None (the window setting ta/tl, Europe-style 5 000).
+    KSFO 09.12: the window set STD at 5 000 ft over California, where the transition is 18 000."""
+    if 14 <= lat <= 72 and -170 <= lon <= -50:      # USA, Canada (Mexico 18 500 - close enough)
+        return 18000, 18000
+    if -45 <= lat <= -10 and 112 <= lon <= 155:     # Australia: TA 10 000, TL FL110
+        return 10000, 11000
+    return None
 
 
 def dist_nm(lat1, lon1, lat2, lon2):
@@ -726,11 +749,21 @@ class Advisor:
         else:
             self.fight_since = None
 
-        # --- AP disconnect: report trim
+        # --- AP disconnect: report trim. KSFO-KLAX 09.12: CMD A dropped 6 s after engaging on the final (hand-flown,
+        # yoke deflected) with only a grey info line - the chat kept saying "the AP is flying" for 30 s.
+        # A disconnect nobody asked for (not «ap off», not ap_guard) is a warning with a voice call, like the real one.
         if self.ap_prev and not ap and air:
             t = g("trim_pct")
-            fo_log("warn" if abs(t) > 40 else "info", f"AP ОТКЛ. Триммер РВ {t:+.0f}%" + (" — проверь триммер!" if abs(t) > 40 else ""),
-                   en="autopilot off, check trim")
+            asked = now - getattr(self.fo, "ap_off_at", 0) < 5
+            since_on = now - getattr(self.fo, "ap_on_at", 0)
+            trim = f"Триммер РВ {t:+.0f}%" + (" — проверь триммер!" if abs(t) > 40 else "")
+            if asked:
+                fo_log("warn" if abs(t) > 40 else "info", f"AP ОТКЛ. {trim}", en="autopilot off, check trim")
+            else:
+                why = (f" через {since_on:.0f} с после включения — штурвал отклонён? (усилие на штурвале снимает AP)"
+                       if since_on < 20 else "")
+                fo_log("warn", f"AUTOPILOT DISCONNECT — AP отключился сам{why}. Ведёшь руками. {trim}",
+                       en="autopilot disconnect" + (", check trim" if abs(t) > 40 else ""))
         self.ap_prev = ap
 
         # --- ATC: a new frequency or squawk usually means a handoff / clearance the captain must answer
@@ -758,12 +791,14 @@ class Advisor:
             self.takeoff_pending, self.climbout, self.landed_at = True, True, None
         if was_air and not air:
             self.takeoff_pending, self.climbout, self.landed_at = False, False, now
+            self.touchdown_at = now
         if getattr(cfg, "routine", False):
             self.routine(s, p, now, air, glider)
         if glider:
             self.glider_watch(s, now, air)
 
         if not air:
+            self.takeoff_config(s, p, now)
             return
         ias, ra, flaps, gear = g("ias"), g("ra"), int(round(g("flaps"))), b(g("gear"))
         # --- GPWS-like calls the window makes itself: the chat first officer is ~20-30 s behind (OJ40 08.12: after
@@ -782,10 +817,15 @@ class Advisor:
         # --- 250 kt below FL100: warn before the limit
         # EDRZ 07.12: the same line every 15 s at 240-256 kt in FLC 240 - noise. Now: AP holding a speed at/below
         # the limit and IAS within +5 of it -> quiet; otherwise once, then again every 60 s (30 s if over by > 5 kt).
-        spd_tgt = g("ap_spd") if (ap and b(g("ap_flc")) and not b(g("ap_in_mach"))) else 0
+        # An autothrottle type (737) holds the MCP speed in any mode: KSFO 09.12 "IAS 246 - throttles back" with the
+        # MCP at 245 was noise. There the advice is the MCP speed, not the throttles.
+        at = getattr(cfg, "autothrottle", False)
+        spd_tgt = g("ap_spd") if (ap and (b(g("ap_flc")) or at) and not b(g("ap_in_mach"))) else 0
         held = 0 < spd_tgt <= cfg.spd_limit and ias <= cfg.spd_limit + 5
         if cfg.spd_limit and g("alt") < cfg.spd_limit_alt and ra > 100 and ias > cfg.spd_limit - 10 and not held:
-            self.note("fl100", f"Ниже FL{cfg.spd_limit_alt // 100:.0f}: IAS {ias:.0f}, лимит {cfg.spd_limit} kt — РУД назад",
+            fix = (f"скорость на MCP {spd_tgt:.0f} — поставь ≤ {cfg.spd_limit}" if at and spd_tgt > cfg.spd_limit
+                   else "РУД назад")
+            self.note("fl100", f"Ниже FL{cfg.spd_limit_alt // 100:.0f}: IAS {ias:.0f}, лимит {cfg.spd_limit} kt — {fix}",
                       30 if ias > cfg.spd_limit + 5 else 60,
                       en=f"speed {ias:.0f}, limit {cfg.spd_limit} below ten thousand")
         # --- stall warning of the sim itself: works on any type, even without Vref / clean_min in the profile
@@ -874,6 +914,27 @@ class Advisor:
             self.cruise_since = None
             self.mach_tr.clear()
 
+    def takeoff_config(self, s, p, now):
+        """TAKEOFF CONFIG: takeoff thrust / the roll begins with the flaps outside the type's takeoff detents.
+        EDRZ 09.12: the 737 rolled with flaps UP after ground checks; the chat noticed at 101 kt."""
+        cfg = self.fo.cfg
+        allowed = [str(x).upper() for x in (getattr(cfg, "takeoff_flaps", None) or [])]
+        if not allowed:
+            return
+        g = lambda k: s.get(k) or 0.0
+        if now - getattr(self, "touchdown_at", -1e9) < 120:     # rollout: reverse thrust, flaps still out
+            return
+        ias = g("ias")
+        n1 = max(g("n1_1"), g("n1_2")) if "n1_1" in s else 0.0
+        rolling = ias > 40 and ias >= (p.get("ias") or 0)
+        if not (rolling or n1 > 70) or (cfg.v1 and ias > cfg.v1):
+            return
+        idx = int(round(g("flaps")))
+        label = fo_aircraft.flap_label(cfg, idx).upper()
+        if label not in allowed:
+            self.note("to_config", f"TAKEOFF CONFIG: закрылки {label}, для взлёта {'/'.join(allowed)}", 5,
+                      en="takeoff config, flaps")
+
     # --- routine by phase (cfg.routine, entrusted by the captain 2026-12-06): never changes the flight path
     def routine(self, s, p, now, air, glider=False):
         g = lambda k: s.get(k) or 0.0
@@ -909,7 +970,7 @@ class Advisor:
             self.act("after_takeoff", cmds, "После взлёта", "after takeoff items done")
         alt, palt = g("alt"), p.get("alt") or g("alt")
         if abs(alt - palt) < 1000:     # a real crossing, not a jump
-            ta, tl = getattr(cfg, "ta", 0), getattr(cfg, "tl", 0)
+            ta, tl = self.fo.transition()
             # only when cleared above TA: EYPP 07.12 the AP levelled at 5 000 = TA, overshot it and the window set STD
             if ta and palt < ta <= alt and g("vs") > 0 and g("ap_alt") > ta + 500 and not b(g("baro_std")):
                 self.act("ta", ["baro std"], f"Высота перехода {ta}: BARO STD", "transition altitude, standard set")
@@ -976,9 +1037,10 @@ class Advisor:
             chk_en.append("autopilot in nav, set a heading")
         std, qnh = b(g("baro_std")), g("qnh")
         baro = "STD" if std else f"{g('baro'):.0f}"
-        if (ground or g("alt") < getattr(cfg, "ta", 5000)) and qnh > 900 and (std or abs(g("baro") - qnh) > 1.5):
+        ta, tl = fo.transition()
+        if (ground or g("alt") < ta) and qnh > 900 and (std or abs(g("baro") - qnh) > 1.5):
             chk.append(f"BARO {baro} ≠ QNH {qnh:.0f}"); chk_en.append("baro")
-        elif not ground and g("alt") > getattr(cfg, "tl", 7000) + 1000 and not std:
+        elif not ground and g("alt") > tl + 1000 and not std:
             chk.append("BARO не STD"); chk_en.append("baro standard")
         if ground and not glider:
             chk.append(f"V-скорости{' в FMC' if cfg.fmc_event else ''} и «fo v» (сейчас {cfg.v1}/{cfg.vr}/{cfg.v2})")
@@ -1018,6 +1080,21 @@ class FirstOfficer:
         self.inputs = None
         self.stop = False
         self.chase_id = 0           # heading-bug lead in a big turn (hdg_chase); +1 cancels it
+        self.ta_pin = None          # (TA, TL) set by «fo ta» for this session; None = region / setting
+        self.ap_on_at = 0.0         # when the first officer last engaged / disengaged the AP (the advisor tells a
+        self.ap_off_at = 0.0        # commanded disconnect from one nobody asked for)
+
+    def transition(self):
+        """(TA, TL): «fo ta» for this session, else a region with a fixed one (North America 18 000), else the
+        window setting (ta / tl, 5 000 / 7 000)."""
+        if getattr(self, "ta_pin", None):
+            return self.ta_pin
+        s = self.client.state
+        if s.get("lat") is not None and s.get("lon") is not None:
+            r = region_transition(s["lat"], s["lon"])
+            if r:
+                return r
+        return getattr(self.cfg, "ta", 0), getattr(self.cfg, "tl", 0)
 
     # -- settings: window settings at the top level, V-speeds per aircraft in "aircraft": {id: {...}}.
     # Type limits are never saved: they live in aircraft/<id>/profile.json.
@@ -1316,6 +1393,11 @@ class FirstOfficer:
             tried.append(toggle + (f"({err})" if err else ""))
             if not err and self.wait_for(lambda s: b(s[key]) == want, 1.5):
                 return f"✓ {label} {'ВКЛ' if want else 'ВЫКЛ'}"
+            if not err:
+                # the simvar did not follow: on a type whose switch is not tied to it (737 lights) the toggle may
+                # still have flipped the real switch - flip it back rather than leave it in an unknown state
+                self.send(toggle)
+                tried.append(toggle + " ещё раз (вернул)")
         return f"✗ {label}: не переключилось (пробовал {', '.join(tried)})"
 
     MODES = {
@@ -1330,9 +1412,40 @@ class FirstOfficer:
         "apr": ("Режим APPR", "ap_apr", [("AP_APR_HOLD_ON", 0)], [("AP_APR_HOLD_OFF", 0)], "AP_APR_HOLD"),
     }
 
+    XPDR_MODES = {"off": 0, "stby": 1, "standby": 1, "sby": 1, "test": 2, "on": 3, "alt": 4, "tara": 4}
+
+    def switch_set(self, label, spec, want, *keys):
+        """A cockpit switch from the profile ({"on": [[EVENT, value], ...], "off": [...]}) via input events.
+        If the switch has a simvar that follows it (keys), wait for it; else say it is unchecked."""
+        sent = []
+        for ev, val in spec["on" if want else "off"]:
+            self.input_set(ev, val)
+            sent.append(f"{ev}={val}")
+        state = "ВКЛ" if want else "ВЫКЛ"
+        keys = [k for k in keys if k in self.s]
+        if keys:
+            if self.wait_for(lambda s: all(b(s[k]) == want for k in keys), 2.0):
+                return f"✓ {label} {state} — тумблером ({', '.join(sent)})"
+            return f"? {label}: тумблер ({', '.join(sent)}) отправлен, а {', '.join(keys)} не {state} — проверь fo look"
+        return f"✓ {label} {state} — тумблером ({', '.join(sent)}; simvar нет, проверка — fo look)"
+
     def mode(self, name, want=True):
         label, key, on, off, toggle = self.MODES[name]
+        if name == "ap":
+            if want:
+                self.ap_on_at = time.time()
+            else:
+                self.ap_off_at = time.time()
         return self.set_bool(label, key, want, on if want else off, toggle)
+
+    def ap_still_on(self, hold=2.5):
+        """After engaging the AP: is it still on `hold` s later? KSFO-KLAX 09.12: CMD A was accepted and dropped
+        6 s later (hand-flown final, yoke deflected); "sent" is not "flying"."""
+        t0 = time.time()
+        if self.wait_for(lambda s: not b(s["ap"]), hold):
+            return (f"\n✗ AP отключился через {time.time() - t0:.1f} с после включения — штурвал отклонён / "
+                    f"самолёт не стабилизирован? Ведёт КВС руками")
+        return f"\n✓ AP держится ({hold:.0f} с после включения)"
 
     def set_speed(self, arg):
         """'250' -> IAS target in knots (AP speed in IAS); 'm0.72' / '0.72' -> Mach target (AP speed in Mach)."""
@@ -1359,7 +1472,19 @@ class FirstOfficer:
         if "all" in what:
             what = ["eng", "wing"]
         out = []
+        sw = getattr(self.cfg, "ice", None) or {}
+        keys = {"eng": ("ai_eng1", "ai_eng2"), "wing": ("ai_wing",), "ws": ("ai_ws",)}
         for w in what:
+            kind = ("eng" if w in ("eng", "engine", "engines") else "wing" if w in ("wing", "wings", "крыло", "struct")
+                    else "ws" if w in ("ws", "windshield", "стекло") else None)
+            if kind in sw:
+                # a type whose anti-ice are panel switches (737 08.12: ANTI_ICE_SET_ENGn did nothing, the input
+                # event ANTI_ICE_ENG_n is inverted 0 = ON); the simvars follow the switches there
+                n_eng = int(self.g("n_eng", 2)) or 2
+                ks = keys[kind][:n_eng] if kind == "eng" else keys[kind]
+                out.append(self.switch_set({"eng": "Обогрев двигателей", "wing": "Обогрев крыла",
+                                            "ws": "Обогрев стекла"}[kind], sw[kind], want, *ks))
+                continue
             if w in ("eng", "engine", "engines"):
                 for n in (1, 2):
                     out.append(self.set_bool(f"Обогрев двигателя {n}", f"ai_eng{n}", want, [(f"ANTI_ICE_SET_ENG{n}", int(want))],
@@ -1398,7 +1523,8 @@ class FirstOfficer:
                 fo_log("auto" if auto else "cmd", line)
             try:
                 if cmd not in ("help", "?", "log", "say", "auto", "v", "vspeeds", "vref", "min", "voice", "routine",
-                               "shot", "screenshot", "heard", "ptt", "aircraft", "type", "settings", "set") \
+                               "shot", "screenshot", "heard", "ptt", "aircraft", "type", "settings", "set",
+                               "ta", "transition") \
                         and not self.fresh():
                     res = "✗ нет данных от симулятора (сим не запущен, в меню или загрузка)"
                 else:
@@ -1455,7 +1581,11 @@ class FirstOfficer:
                 return PTT.start()
             return PTT.status()
 
-        if cmd in ("ap", "fd", "yd"):
+        if cmd == "ap":
+            want = on_off(A[0]) if A else True
+            res = self.mode("ap", want)
+            return res + (self.ap_still_on() if want and res.startswith("✓") else "")
+        if cmd in ("fd", "yd"):
             return self.mode(cmd, on_off(A[0]) if A else True)
 
         if cmd == "hdg":
@@ -1501,7 +1631,16 @@ class FirstOfficer:
                 v = float(s) * 100
             else:
                 v = float(s)
-            return self.set_value("Заданная высота", "AP_ALT_VAR_SET_ENGLISH", round(v), "ap_alt", v, 10, fnum(v) + " ft")
+            alt_ev = getattr(self.cfg, "alt_event", "")
+            if alt_ev:
+                # 737 09.12: the K-event moved only the simvar, the MCP window kept 10 000 and the AP levelled
+                # there. The panel's own input event sets the window; the K-event keeps the simvar in step.
+                self.input_set(alt_ev, round(v))
+            res = self.set_value("Заданная высота", "AP_ALT_VAR_SET_ENGLISH", round(v), "ap_alt", v, 10, fnum(v) + " ft")
+            if alt_ev:
+                res += (f" — окно высоты на MCP: {alt_ev} = {round(v)} (input event не читается; проверка — "
+                        f"fo look mcp). Если AP уже захватывал старую высоту — заново LVL CHG / VS")
+            return res
         if cmd == "vs":
             if A and A[0] in ("on", "off"):
                 return self.mode("vs", on_off(A[0]))
@@ -1563,6 +1702,19 @@ class FirstOfficer:
             ok = self.wait_for(lambda s: abs(s[which] - old) > 0.001)
             return f"✓ {which.upper()} теперь {self.g(which):.3f}" if ok else f"? {which.upper()} не поменялась ({old:.3f})"
         if cmd in ("xpdr", "squawk", "sqk"):
+            if not A:
+                raise ValueError("xpdr 7000 | xpdr stby | on | alt | off")
+            if A[0] in self.XPDR_MODES:
+                # TRANSPONDER STATE:1 is a settable simvar (0 off, 1 standby, 2 test, 3 on, 4 alt)
+                want = self.XPDR_MODES[A[0]]
+                self.client.set_once("TRANSPONDER STATE:1", "number", float(want))
+                time.sleep(0.3)
+                v = self.client.get_once("TRANSPONDER STATE:1", "number")
+                now_v = -1 if v is None else int(round(float(v)))
+                names = {0: "OFF", 1: "STBY", 2: "TEST", 3: "ON", 4: "ALT"}
+                if now_v == want:
+                    return f"✓ Ответчик {names[want]}"
+                return f"? Ответчик: просил {names[want]}, сейчас {names.get(now_v, now_v)} (проверь на панели)"
             code = a[0]
             if len(code) != 4 or any(c not in "01234567" for c in code):
                 raise ValueError("код ответчика — 4 цифры 0-7")
@@ -1646,6 +1798,11 @@ class FirstOfficer:
             return "\n".join(out)
         if cmd in ("seatbelt", "seatbelts", "belts"):
             want = on_off(A[0])
+            sw = getattr(self.cfg, "seatbelts", None) or {}
+            if sw:
+                # 737 08.12: the K-event toggle did nothing; the panel switch (input event) works, and the simvar
+                # CABIN SEATBELTS ALERT SWITCH follows it
+                return self.switch_set("Табло «пристегнуть ремни»", sw, want, "seatbelt")
             return self.set_bool("Табло «пристегнуть ремни»", "seatbelt", want, [], "CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE")
 
         if cmd == "fmc":
@@ -1677,8 +1834,25 @@ class FirstOfficer:
             if A:
                 self.cfg.routine = on_off(A[0])
                 self.save_settings()
-            return (f"✓ Рутина по фазам: {'ВКЛ' if self.cfg.routine else 'ВЫКЛ'} (BARO STD/QNH на {self.cfg.ta}/"
-                    f"{self.cfg.tl} ft, YD+STROBE+NAV после взлёта, LDG выкл/TAXI вкл после посадки)")
+            ta, tl = self.transition()
+            return (f"✓ Рутина по фазам: {'ВКЛ' if self.cfg.routine else 'ВЫКЛ'} (BARO STD/QNH на {ta}/"
+                    f"{tl} ft, YD+STROBE+NAV после взлёта, LDG выкл/TAXI вкл после посадки)")
+        if cmd in ("ta", "transition"):
+            # fo ta 18000 [tl] - this session only; fo ta auto - by region / setting
+            if A and A[0] == "auto":
+                self.ta_pin = None
+            elif A:
+                ta = int(float(a[0].lower().lstrip("fl")) * (100 if a[0].lower().startswith("fl") else 1))
+                tl = (int(float(a[1].lower().lstrip("fl")) * (100 if a[1].lower().startswith("fl") else 1))
+                      if len(a) > 1 else ta)
+                if not (1000 <= ta <= 25000 and 1000 <= tl <= 25000):
+                    raise ValueError("fo ta 18000 [FL180] | fo ta auto")
+                self.ta_pin = (ta, tl)
+            ta, tl = self.transition()
+            src = ("задано на этот полёт" if self.ta_pin else
+                   "по региону" if self.s.get("lat") is not None and region_transition(self.g("lat"), self.g("lon"))
+                   else "из настроек")
+            return f"✓ Высота перехода {ta}, эшелон перехода {tl} ({src}; fo ta <высота> [эшелон] | fo ta auto)"
         if cmd in ("shot", "screenshot"):
             import fo_shot
             what = fo_shot.parse(a)
@@ -1782,8 +1956,20 @@ class FirstOfficer:
             # on = the profile's value (inverted 737 switches: 0 = ON), off = the other one (belts 2 -> 0)
             on_val = val if isinstance(spec, list) else 1
             val = {"on": on_val, "off": 1 if float(on_val) == 0 else 0}.get(a[1].lower(), a[1])
+        engage = word.startswith("cmd") or ev.startswith("FCC_CMD")
+        if engage:
+            self.ap_on_at = time.time()
+        if word in ("apdisc", "apoff") or "DISENGAGE" in ev:
+            self.ap_off_at = time.time()
         self.input_set(ev, val)
-        return f"? {ev} = {val} отправлено (input event не читается — проверь по state/экрану)"
+        res = f"? {ev} = {val} отправлено (input event не читается — проверь по state/экрану)"
+        if engage and float(val) != 0:
+            # MCP CMD A/B: the AP simvar does follow it on the 737 (08.12) - check it took and stays on
+            if self.wait_for(lambda s: b(s["ap"]), 1.5):
+                res = f"✓ {ev}: AP ВКЛ" + self.ap_still_on()
+            else:
+                res = f"✗ {ev} отправлено, а AP не включился (AUTOPILOT MASTER = 0)"
+        return res
 
     def input_set(self, ev, val):
         import fo_input
@@ -1873,8 +2059,11 @@ class FirstOfficer:
 
     def fmc(self, a):
         if not a:
-            raise ValueError("fmc idx|legs|fpln|perf|dir|exec|clr|next|prev|l1..l6|r1..r6 … | fmc type TEXT | "
-                             "fmc direct WPT [exec]")
+            # the keys of THIS type's FMC (the 737 has its own layout: init, rte, legs, n1 … and no DIR)
+            keys = sorted(k.lower() for k in self.fmc_maps()[0])
+            return (f"FMC типа «{self.aircraft}»: " + (", ".join(keys) if getattr(self.cfg, "fmc_event", "") else
+                                                     "нет (fmc_event в profile.json)")
+                    + "\nfmc <кнопки…> | fmc type TEXT | fmc read [r] | fmc direct WPT [exec] (если есть DIR)")
         sub = a[0].lower()
         if sub in ("read", "screen", "show"):
             # picture of the CDU, found in the frame wherever the camera is (fo_fmcread); Claude reads it
@@ -2223,24 +2412,25 @@ HELP = """Команды второго пилота (fo <команда>; не�
  settings (настройки игрока) | set <ключ> <значение> (language ru|en, voice on|off, voice_lang en|ru,
    voice_en/voice_ru <имя голоса>, listen ptt|always|off, ptt_key, mic, vad_level)
  ptt [on|off|restart] (голосовой ввод -> «[voice] …» в логе) | heard <текст>
- ap on|off   fd on|off   yd on|off
+ ap on|off (после ВКЛ проверяю 2.5 с, держится ли)   fd on|off   yd on|off
  hdg 270 [L|R] (курс и HDG; разворот > 45° — bug ведётся впереди, сторона: короткая или L/R) | hdg on|off | bug 270
- alt 12000 | alt FL250 (только заданная высота) | alt hold | alt off
+ alt 12000 | alt FL250 (только заданная высота; у типа с alt_event — и окно MCP) | alt hold | alt off
  vs -1500 (включить VS и задать) | vs on|off
  flc 250 | flc M0.72 (включить FLC и задать IAS или Мах) | spd 250 (→IAS) | mach 0.72 (→Мах)
- ice eng|wing|ws|all on|off (обогревы)
+ ice eng|wing|ws|all on|off (обогревы; у типа с ice в профиле — тумблерами)
  nav (включить NAV) | nav fms | nav vor (источник) | apr | crs 270 [1|2]
  com1 118.5 | com1 stby 121.8 | com2 … | nav1 110.3 | nav1 stby … | swap com1|nav1
- xpdr 7000 | baro std | baro qnh | baro 1013 | baro 29.92
+ xpdr 7000 | xpdr stby|on|alt|off | baro std | baro qnh | baro 1013 | baro 29.92
+ ta (высота/эшелон перехода сейчас) | ta 18000 [FL180] (на этот полёт) | ta auto (по региону / из настроек)
  gear up|down | flaps up|<название положения>|full|<индекс> | spoilers on|off|arm|disarm | pbrake on|off
- lights landing taxi strobe nav beacon logo wing cabin on|off | seatbelt on|off
+ lights landing taxi strobe nav beacon logo wing cabin on|off | seatbelt on|off (= belts)
  auto on|off (шасси/закрылки/фары сам) | routine on|off (BARO на TA/TL, свет/YD после взлёта и посадки сам)
  look [вид] [X Y W H] [stay] [force] (камера сима на вид кабины из профиля → снимок → камера назад) | look 2:3
  shot [fmc|full|X Y W H] (снимок окна сима в shots\*.png, и в фоне) | v 104 108 117 | vref 110 | min 200 | voice on|off|en|ru|female|male|test
- fmc idx|legs|fpln|perf|dir|dep|exec|clr|next|prev|msg|tun|l1..l6|r1..r6 (кнопки левого FMC, можно подряд)
+ fmc (кнопки FMC этого типа) | fmc idx|legs|perf|exec|clr|next|prev|l1..l6|r1..r6 … (кнопки левого FMC, можно подряд)
  fmc type KTEB/120 (набрать в строку ввода) | fmc direct WPT [exec] (DIR → WPT → 1L [→ EXEC])
  fmc read [r] (= shot fmc: экран FMC находится в кадре сам, где бы ни была камера → shots\fmc.png)
- btn [имя [значение]] (кнопки кабины типа из профиля: MCP, TOGA… — без проверки, смотри state)
+ btn [имя [значение]] (кнопки кабины типа из профиля: MCP, TOGA… — без проверки, смотри state; cmda/cmdb — проверяю AP)
  aircraft (профиль типа и что сим знает о самолёте) | aircraft <id> (закрепить) | aircraft auto
  event NAME [value] | get "SIMVAR" [unit|string] | setvar "L:VAR" unit value"""
 
@@ -2286,7 +2476,12 @@ def main():
         time.sleep(5)
         return
     threading.Thread(target=srv.serve_forever, daemon=True).start()
+    # a dated marker: fo_log.txt holds many sessions and its lines carry only the time (09.12 the chat quoted
+    # "trim +70%" from an older flight). «fo log N» shows only this session.
+    fo_log("info", f"===== {time.strftime('%Y-%m-%d')} сессия =====", speak=False)
     fo_log("info", "Второй пилот запущен. Жду симулятор…")
+    for e in fo_aircraft.LOAD_ERRORS:
+        fo_log("warn", f"Профиль пропущен: {e}", speak=False)
     sys.stdout.write("\x1b[2J")
     try:
         fo.run()

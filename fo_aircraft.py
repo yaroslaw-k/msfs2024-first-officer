@@ -44,6 +44,14 @@ BASE = dict(
                             # [type, index, "what is there"]; type 2 = quickview, 1 = instrument view
                             # (CAMERA VIEW TYPE AND INDEX:0/1). "home" = the view to return to if the captain's
                             # own view cannot be set back (type 0, the pilot's free view, is not settable)
+    autothrottle=False,     # the type holds the MCP speed with an autothrottle (737): the below-FL100 warning
+                            # stays quiet while the AP speed target is within the limit
+    alt_event="",           # input event that sets the MCP altitude window (737: FCC_ALTITUDE_SEL <ft>); "" = the
+                            # K-event AP_ALT_VAR_SET_ENGLISH is enough (on the 737 it moves only the simvar)
+    ice={},                 # anti-ice that are cockpit switches: {"eng": {"on": [["EVENT", v], ...], "off": [...]},
+                            # "wing": {...}, "ws": {...}} ({} = K-events, checked by the simvars)
+    seatbelts={},           # {"on": [["EVENT", v]], "off": [...]} ({} = the K-event toggle)
+    takeoff_flaps=[],       # flap detents (labels) a takeoff is allowed with -> TAKEOFF CONFIG warning ([] = off)
     # per flight (the captain / FMC sets them; saved per aircraft in fo_settings.json)
     v1=0, vr=0, v2=0, vt=0, vref=0,
 )
@@ -52,19 +60,33 @@ PROFILE_KEYS = tuple(k for k in BASE if k not in FLIGHT_KEYS)
 META_KEYS = ("name", "short", "match")
 
 
+LOAD_ERRORS = []     # "aircraft/x/profile.json: why" for profiles skipped by the last load_all()
+
+
 def load_all(root=AIRCRAFT_DIR):
-    """{id: profile dict} for every aircraft/<id>/profile.json (folders starting with "_" are templates)."""
+    """{id: profile dict} for every aircraft/<id>/profile.json (folders starting with "_" are templates).
+    A broken profile (bad JSON, unknown field) is skipped and listed in LOAD_ERRORS - the other types and the
+    window keep working (before 09.12 one bad file stopped the window from starting)."""
     out = {}
+    LOAD_ERRORS.clear()
     if os.path.isdir(root):
         for d in sorted(os.listdir(root)):
             path = os.path.join(root, d, "profile.json")
             if d.startswith("_") or not os.path.isfile(path):
                 continue
-            with open(path, encoding="utf-8") as f:
-                p = json.load(f)
+            rel = os.path.relpath(path, os.path.dirname(root))
+            try:
+                with open(path, encoding="utf-8") as f:
+                    p = json.load(f)
+                if not isinstance(p, dict):
+                    raise ValueError("ожидался объект {…}")
+            except (OSError, ValueError) as e:
+                LOAD_ERRORS.append(f"{rel}: {e}")
+                continue
             unknown = set(p) - set(BASE) - set(META_KEYS)
             if unknown:
-                raise ValueError(f"{path}: неизвестные поля {sorted(unknown)}")
+                LOAD_ERRORS.append(f"{rel}: неизвестные поля {sorted(unknown)}")
+                continue
             p["id"] = d
             p.setdefault("name", d)
             p.setdefault("short", d.upper())

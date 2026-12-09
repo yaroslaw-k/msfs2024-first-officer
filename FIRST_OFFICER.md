@@ -261,5 +261,9 @@ Collected in real flights on the CJ4 and 737. The specific flights are in the lo
   when in doubt.
 - The log monitor also returns my own `[say]` lines — do not answer them. React to `[voice]`, `[warn]` and anything
   that needs action.
+- After engaging the AP, believe `AUTOPILOT MASTER` a few seconds later, not the sent command (737 09.12: CMD A dropped after
+  6 s, I kept saying "AP is flying" for 30 s). After an AP disconnect on approach — the first report: trim, and what the
+  A/T will do.
+- Quote numbers only from the current session of the log (`fo log N`, or after the last `===== … сессия =====` marker).
 - Claude Code permissions may block a command (`spoilers on`, `alt hold`) — then tell the captain at once
   "I was not allowed, please press … yourself" (how to allow — README, "Permissions").

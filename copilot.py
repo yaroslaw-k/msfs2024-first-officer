@@ -144,6 +144,7 @@ class Copilot:
         self.alt_armed = False
         self.alt_target = None
         self.last_warn = {}
+        self.band_armed = {}            # (altitude, "up"|"down") -> a crossing call is armed (hysteresis)
         self.build_ra_calls()
 
     # -- helpers
@@ -186,6 +187,47 @@ class Copilot:
     @staticmethod
     def crossed_down(prev, cur, x):
         return prev > x >= cur
+
+    BAND = 300      # ft: a crossing call re-arms only after the aircraft is this far on the other side
+
+    def crossing(self, prev, cur, x):
+        """'up' / 'down' / None: an altitude crossing that is called once. KSFO-KLAX 09.12: the AP held 10 000 ft
+        within a few feet and "TEN THOUSAND, LANDING LIGHTS ON" came three times a second (lights switched x3)."""
+        memo = getattr(self, "_cross_memo", None)
+        if memo is None or memo[0] != (prev, cur):      # one answer per altitude per step (TA = TL = 18 000)
+            memo = self._cross_memo = ((prev, cur), {})
+        if x in memo[1]:
+            return memo[1][x]
+        memo[1][x] = way = self._crossing(prev, cur, x)
+        return way
+
+    def _crossing(self, prev, cur, x):
+        arm = self.band_armed
+        if cur < x - self.BAND:
+            arm[(x, "up")] = True
+        if cur > x + self.BAND:
+            arm[(x, "down")] = True
+        for way, hit in (("up", self.crossed_up(prev, cur, x)), ("down", self.crossed_down(prev, cur, x))):
+            if hit and arm.get((x, way), True):
+                arm[(x, "up")] = arm[(x, "down")] = False
+                return way
+        return None
+
+    def transition(self):
+        """(TA, TL) in use; the window overrides this with the region / the captain's «fo ta»."""
+        return self.a.ta, self.a.tl
+
+    def fl100_lights(self):
+        """Landing lights off / on at 10 000 ft. The window calls the setting fl100_lights ("lights" in the window
+        cfg is the aircraft profile's light switches); this console tool keeps --no-lights."""
+        v = getattr(self.a, "fl100_lights", None)
+        if v is None:
+            v = getattr(self.a, "lights", True)
+        return bool(v) and not isinstance(v, dict)
+
+    def landing_lights(self, d):
+        """True / False, or None when the aircraft does not report its landing light switch."""
+        return bool(d["lights"])
 
     # -- main step
     def step(self, d):
@@ -325,24 +367,27 @@ class Copilot:
             self.warn("vne", "overspeed", f"IAS {ias:.0f} — VNE {vne}, "
                       + ("тангаж вверх, щитки" if glider else "РУД назад"), every=4)
 
-        # 10,000 ft and transition
-        if self.crossed_up(p["alt"], d["alt"], 10000):
-            if a.auto and a.lights and d["lights"]:
+        # 10,000 ft and transition (once per crossing: see crossing())
+        way = self.crossing(p["alt"], d["alt"], 10000)
+        ll = self.landing_lights(d)         # None = unknown (switch type): just set it
+        if way == "up":
+            if a.auto and self.fl100_lights() and ll is not False:
                 self.sim.send("LANDING_LIGHTS_OFF")
                 self.say("ten thousand, landing lights off", "10 000, посадочные фары выключены")
             else:
                 self.say("ten thousand", "10 000")
-        if self.crossed_down(p["alt"], d["alt"], 10000):
-            if a.auto and a.lights and not d["lights"]:
+        elif way == "down":
+            if a.auto and self.fl100_lights() and not ll:
                 self.sim.send("LANDING_LIGHTS_ON")
                 self.say("ten thousand, landing lights on", "10 000, посадочные фары включены")
             else:
                 self.say("ten thousand", "10 000")
         # with the FO window's routine on, the window sets BARO itself and reports it
         routine = getattr(a, "routine", False)
-        if a.ta and not routine and self.crossed_up(p["alt"], d["alt"], a.ta):
-            self.say("transition altitude, set standard", f"высота перехода {a.ta}: поставь STD")
-        if a.tl and not routine and self.crossed_down(p["alt"], d["alt"], a.tl):
+        ta, tl = self.transition()
+        if ta and not routine and self.crossing(p["alt"], d["alt"], ta) == "up":
+            self.say("transition altitude, set standard", f"высота перехода {ta}: поставь STD")
+        if tl and not routine and self.crossing(p["alt"], d["alt"], tl) == "down":
             self.say("transition level, set Q N H", f"эшелон перехода: поставь QNH")
 
         # one thousand to go
@@ -358,8 +403,9 @@ class Copilot:
                 self.alt_armed = False
                 self.say("one thousand to go", f"1000 до заданной высоты {int(tgt)}")
 
-        # approach: radio callouts
-        if not self.climb_out and not self.departure and vs < -200:
+        # approach: radio callouts. EDRZ 09.12: "approaching minimums" in level flight 1 500 ft over hills (VS
+        # wobbling around -200 as RA fell over rising ground) - a real descent only
+        if not self.climb_out and not self.departure and vs < -300:
             for h, txt in self.ra_calls:
                 if self.ra_armed[h] and self.crossed_down(p["ra"], ra, h):
                     self.ra_armed[h] = False

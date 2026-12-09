@@ -110,7 +110,29 @@ Started learning 2026-12-08 (EDDF, parking). **Everything below without a ✓ ma
 | NAV1 | `nav1 stby …` | simvar is set, **but the NAV MAX panel shows its own** («VOR 115.00 / ILS 110.70») — check ILS frequencies via `look radio`, not verified |
 | FMC | `fmc init`, `fmc legs`, `fmc type EDDF/12.5`, `fmc clr` | ✓ all. CLR clears **one** character; identical buttons in a row faster than 0.35 s were lost (2 of 9) — the window now waits between repeats |
 
-Not verified (needs a flight): VNAV/LNAV/APP/VOR LOC, CMD B, MCP V/S button, AP disengage, TOGA, `wai`, `crossfeed`.
+Not verified (needs a flight): VNAV/APP/VOR LOC, CMD B, AP disengage, `wai`, `crossfeed`.
+
+## Verified 09.12 in flight (KSFO → KLAX)
+
+- **MCP altitude: `alt` (K-event) does NOT move the MCP ALTITUDE window** — only the simvar; the AP captures the old MCP
+  value (stayed in ALT HOLD at 10 000 with "ALT SEL 29 000" in `state`). Works: `fo btn FCC_ALTITUDE_SEL 29000` ✓ (seen on
+  `look mcp`). Changing the altitude during capture — press LVL CHG again.
+  **Since 09.12 evening `fo alt 29000` / `alt FL290` does this itself** (profile `alt_event`) — ✓ `alt 12000` in Free Flight, MCP 12000 on a snapshot.
+- `spd` ✓ moves the MCP IAS window; `btn changeover` + `mach 0.78` ✓ → MCP «.780».
+- TO/GA: `btn toga 1` on the roll at 80 kt ✓ (N1 → 96 %). CMD A + LVL CHG + LNAV at 1 000 ft after takeoff ✓.
+- `btn lnav` does not engage across a ROUTE DISCONTINUITY (LNAV dropped to ROLL at level-off before BURGL). DIRECT-TO:
+  LEGS → `fmc l2` (copy the waypoint) → `fmc l1` → `fmc exec` ✓, then `btn lnav`.
+- `btn belts 0/2` (OFF/ON) ✓ by simvar; since 09.12 evening also `fo belts on|off` (profile `seatbelts`) ✓. `fo ice eng on|off` —
+  through the profile `ice` (inverted `ANTI_ICE_ENG_1/2`) ✓ by simvar. `fo xpdr stby|alt` ✓ (simvar `TRANSPONDER STATE:1`). Autobrake `ab_rto` ✓; `ab_2`/`ab_off` sent, not checked.
+- **CMD A on approach (10:56, hand-flown, flaps 15, gear down) disengaged after 6 s** — cause unknown (yoke deflected?
+  the captain was flying). Always check `AUTOPILOT MASTER` 5–10 s after engaging.
+- With AP off and A/T in SPEED on approach, A/T adds thrust (lever ~72 % at 3 nm) — underwing engines pitch the nose up,
+  plus flaps 30: the captain had to push. Tell him to trim; or A/T off for a hand-flown final.
+- MCP crop on the `mcp`/`home` view (2560×1440): IAS/HDG/ALT/CMD row — `look mcp 860 430 1100 100`.
+- Overhead pressurisation: FLT ALT/LAND ALT stayed 10 000 / 0 from the mission — set on the ground (event `PNEUMATICS_FLT_ALT`,
+  not verified).
+- KLAX RW07L approach in the FMC: VECTORS → FEKIL 2 600A → TURKA 1 800A → RW07L 170 (GP 3.00°, course 071). ILS frequency
+  not found — set it before the descent.
 
 **Camera — `fo look <view>`** (field `views`, cockpit quick views, type 2): `home`/`mcp` 2:3 (forward, MCP, all displays),
 `pfd` 2:0 (PFD/ND, FMA), `cdu` 2:1 (left CDU close-up + AUTO BRAKE), `fo` 2:2 (right pilot's side), `pedestal` 2:4,

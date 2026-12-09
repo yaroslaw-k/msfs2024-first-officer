@@ -24,7 +24,13 @@ class FakeFO:
         self.calls = []
         self.executed = []
         import threading
+        import types
         self.cmd_lock = threading.Lock()
+        self.client = types.SimpleNamespace(state=self.state)
+        self.ta_pin = None
+        self.ap_on_at = self.ap_off_at = 0.0
+
+    transition = fo_daemon.FirstOfficer.transition
 
     def execute(self, line, auto=False):
         self.executed.append((line, auto))
@@ -851,6 +857,138 @@ def test_window_render_widths_and_plain_state():
     fo.client.state.update(on_ground=0.0, ias=250.0, gs=300.0, ra=9000.0)
     rows = [ansi.sub("", r) for r in fo.screen(109, 35)]
     assert any(r.startswith(" IAS 250 kt") for r in rows) and "В ВОЗДУХЕ" in fo.state_text()
+
+
+def test_fl100_callout_once_while_holding_10000():
+    """KSFO 09.12: the AP held 10 000 within a few feet -> "TEN THOUSAND, LANDING LIGHTS ON" x3, lights x3."""
+    LOG.clear()
+    cfg = fo_daemon.make_cfg("cj4")
+    sent = []
+    sim = type("S", (), dict(send=lambda self, n: sent.append(n), touchdown_fpm=lambda self: 100.0))()
+    m = fo_daemon.Monitor(cfg, sim, None)
+    base = dict(on_ground=0, ias=250.0, gs=250.0, vs=1500.0, alt=9800.0, ra=9000.0, gear=0, retractable=1, flaps=0,
+                ap_alt=10000.0, g=1.0, lights=1)
+    m.step(dict(base))
+    for a in (9990.0, 10002.0, 9998.0, 10001.0, 9996.0, 10003.0, 9999.0, 10000.0):
+        m.step(dict(base, alt=a, vs=0.0))
+    calls = [t for k, t in LOG if k == "call" and "TEN THOUSAND" in t]
+    assert len(calls) == 1 and sent.count("LANDING_LIGHTS_OFF") == 1, (calls, sent)
+    m.step(dict(base, alt=10400.0))                    # well above: the way down re-arms
+    m.step(dict(base, alt=9990.0, vs=-1000.0))
+    assert len([t for k, t in LOG if k == "call" and "TEN THOUSAND" in t]) == 2
+
+
+def test_transition_altitude_by_region():
+    assert fo_daemon.region_transition(37.6, -122.4) == (18000, 18000)      # KSFO
+    assert fo_daemon.region_transition(-33.9, 151.2) == (10000, 11000)     # YSSY
+    assert fo_daemon.region_transition(50.0, 8.6) is None                  # EDDF: the setting
+    fo = FakeFO()
+    fo.state.update(lat=37.6, lon=-122.4)
+    assert fo.transition() == (18000, 18000)
+    fo.state.update(lat=50.0, lon=8.6)
+    assert fo.transition() == (fo.cfg.ta, fo.cfg.tl)
+    fo.ta_pin = (6000, 7000)
+    assert fo.transition() == (6000, 7000)
+
+
+def test_no_std_at_5000_over_california():
+    LOG.clear()
+    fo = FakeFO(); adv = fo_daemon.Advisor(fo)
+    fo.cfg.routine = True
+    st = dict(lat=37.5, lon=-122.2, on_ground=0.0, alt=4800.0, ra=4600.0, ias=240.0, gs=240.0, vs=2500.0, yd=1.0,
+              l_strobe=1.0, l_nav=1.0, baro_std=0.0, baro=1030.0, qnh=1030.0, ap=1.0, ap_alt=29000.0, flaps=0.0)
+    t = 0.0
+    run(fo, adv, t, **st)
+    for a in (4950.0, 5100.0, 5400.0):
+        t += 0.25; run(fo, adv, t, alt=a)
+    time.sleep(0.1)
+    assert "baro std" not in [c for c, _ in fo.executed], fo.executed
+    a = 5400.0
+    while a < 18100.0:                                  # a real climb, not a jump (a jump is a reposition)
+        a = min(a + 800.0, 18100.0)
+        t += 0.25; run(fo, adv, t, alt=a)
+    time.sleep(0.2)
+    assert "baro std" in [c for c, _ in fo.executed], fo.executed
+
+
+def test_uncommanded_ap_disconnect_is_a_warning():
+    """KSFO-KLAX 09.12: CMD A dropped 6 s after engaging; only a grey info line, the chat missed it."""
+    LOG.clear()
+    fo = FakeFO("b737max"); adv = fo_daemon.Advisor(fo)
+    fo.ap_on_at = 100.0
+    run(fo, adv, 100.0, alt=3000.0, ra=2900.0, ap=1.0, trim_pct=9.0)
+    run(fo, adv, 106.0, ap=0.0)
+    w = [t for k, t in LOG if k == "warn" and "DISCONNECT" in t]
+    assert w and "через 6 с" in w[0], LOG
+    LOG.clear()
+    fo.ap_off_at = 200.0                                # «ap off» from the chat: only the trim line
+    run(fo, adv, 199.0, ap=1.0)
+    run(fo, adv, 201.0, ap=0.0)
+    assert not any("DISCONNECT" in t for _, t in LOG) and any("AP ОТКЛ" in t for _, t in LOG), LOG
+
+
+def test_fl100_quiet_with_autothrottle_holding_mcp_speed():
+    """KSFO 09.12: 737, VS mode, A/T on the MCP 245: "IAS 246 - throttles back" was noise."""
+    LOG.clear()
+    fo = FakeFO("b737max"); adv = fo_daemon.Advisor(fo)
+    t = 0.0
+    for ias in (244.0, 246.0, 245.0):
+        t += 20.0
+        run(fo, adv, t, alt=8000.0, ra=7900.0, ias=ias, ap_flc=0.0, ap_vs=1.0, ap_spd=245.0, ap_alt=29000.0, vs=1500.0)
+    assert "лимит 250" not in texts(), texts()
+    t += 40.0
+    run(fo, adv, t, ias=262.0, ap_spd=280.0)
+    assert "скорость на MCP 280" in texts(), texts()
+
+
+def test_takeoff_config_warning():
+    LOG.clear()
+    fo = FakeFO("b737max"); adv = fo_daemon.Advisor(fo)
+    st = dict(on_ground=1.0, alt=10.0, ra=0.0, ias=0.0, gs=0.0, vs=0.0, flaps=0.0, n1_1=20.0, n1_2=20.0, ap=0.0)
+    run(fo, adv, 0.0, **st)
+    run(fo, adv, 1.0, n1_1=90.0, n1_2=90.0, ias=20.0)      # TO/GA with flaps UP
+    assert "TAKEOFF CONFIG" in texts(), texts()
+    LOG.clear()
+    fo2 = FakeFO("b737max"); adv2 = fo_daemon.Advisor(fo2)
+    run(fo2, adv2, 0.0, **dict(st, flaps=3.0))
+    run(fo2, adv2, 1.0, n1_1=90.0, n1_2=90.0, ias=60.0)      # flaps 5: fine
+    assert "TAKEOFF CONFIG" not in texts(), texts()
+    # rollout after landing: reverse thrust with flaps 30 is not a takeoff
+    LOG.clear()
+    fo3 = FakeFO("b737max"); adv3 = fo_daemon.Advisor(fo3)
+    run(fo3, adv3, 0.0, **dict(st, on_ground=0.0, ra=20.0, ias=140.0, flaps=7.0))
+    run(fo3, adv3, 1.0, on_ground=1.0, ra=0.0, ias=130.0, n1_1=80.0, n1_2=80.0)
+    run(fo3, adv3, 2.0, ias=130.5)
+    assert "TAKEOFF CONFIG" not in texts(), texts()
+
+
+def test_broken_profile_is_skipped(tmp=None):
+    import json, tempfile
+    import fo_aircraft as fa
+    d = tempfile.mkdtemp()
+    for name, body in (("good", '{"name": "Good", "match": ["good"]}'), ("bad", '{"name": "Bad",'),
+                       ("odd", '{"name": "Odd", "wings": 3}')):
+        os.makedirs(os.path.join(d, name))
+        with open(os.path.join(d, name, "profile.json"), "w", encoding="utf-8") as f:
+            f.write(body)
+    pr = fa.load_all(d)
+    assert "good" in pr and "bad" not in pr and "odd" not in pr and fa.GENERIC in pr
+    assert len(fa.LOAD_ERRORS) == 2 and any("wings" in e for e in fa.LOAD_ERRORS), fa.LOAD_ERRORS
+    fa.load_all()                                       # the real folder again (module-level list)
+    assert not fa.LOAD_ERRORS, fa.LOAD_ERRORS
+
+
+def test_ra_callouts_not_in_level_flight():
+    LOG.clear()
+    cfg = fo_daemon.make_cfg("b737max")
+    sim = type("S", (), dict(send=lambda self, n: None, touchdown_fpm=lambda self: 100.0))()
+    m = fo_daemon.Monitor(cfg, sim, None)
+    base = dict(on_ground=0, ias=200.0, gs=200.0, vs=-250.0, alt=3000.0, ra=1100.0, gear=0, retractable=1, flaps=0,
+                ap_alt=3000.0, g=1.0, lights=1)
+    m.step(dict(base))
+    for ra in (1050.0, 990.0, 950.0):                  # hills rising under level flight, VS wobbling
+        m.step(dict(base, ra=ra))
+    assert not any(k == "call" and "ONE THOUSAND" in t for k, t in LOG), LOG
 
 
 if __name__ == "__main__":

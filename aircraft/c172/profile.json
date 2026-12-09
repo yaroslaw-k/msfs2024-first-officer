@@ -38,5 +38,6 @@
  "vr": 0,
  "v2": 0,
  "vt": 0,
- "vref": 0
+ "vref": 0,
+ "takeoff_flaps": ["UP", "10"]
 }

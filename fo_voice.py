@@ -208,7 +208,7 @@ async def stream_utterance(key, frames, ws=None, kept=None):
     warns = [w.get("code") for w in last.get("warnings") or []]
     text = transcript_text(last)
     if not text and "transcription_unavailable" in warns:
-        raise RuntimeError("распознавание недоступно (transcription_unavailable)")
+        raise RuntimeError("transcription_unavailable")
     return text
 
 
@@ -244,7 +244,7 @@ class PushToTalk:
     stream, or opens a new one if there is none (audio is queued meanwhile, nothing is lost)."""
 
     KEEPALIVE_S = 25
-    WARM_MAX_AGE_S = 600           # renew the warm stream now and then
+    WARM_MAX_AGE_S = 300           # renew the warm stream now and then (09.12: 600 s; retries seen - see _utterance)
 
     def __init__(self, key, out, ptt_key="left ctrl", mic=None):
         self.key, self.out, self.ptt_key, self.mic = key, out, ptt_key, mic
@@ -304,7 +304,10 @@ class PushToTalk:
                                 else self.KEEPALIVE_S if self.warm else 1)
 
     async def _utterance(self, a):
+        opened = self.warm[1] if self.warm else None
         ws = await self._take_warm()
+        if ws is None:
+            opened = None
         kept = []
         try:
             try:
@@ -314,7 +317,11 @@ class PushToTalk:
                 # The audio is still here: send it once more on a fresh stream (costs ~3-5 s, beats "say again").
                 if a["cancelled"] or not kept:
                     raise
-                self.out.status(f"повтор распознавания ({e})")
+                # not an error for the captain: the phrase usually arrives 3-5 s later (09.12: 7 of ~35 phrases,
+                # none lost; "распознавание недоступно" made him think it was gone). Age of the warm stream is shown
+                # to find out whether long-idle warm streams are the ones that fail.
+                age = f", поток открыт {time.time() - opened:.0f} с назад" if opened else ""
+                self.out.status(f"распознаю ещё раз… ({e}{age})")
                 q = queue.Queue()
                 for c in kept:
                     q.put(c)
@@ -503,6 +510,36 @@ class AlwaysListen(PushToTalk):
                 time.sleep(1)
 
 
+def process_alive(pid):
+    """Windows: is the process still running (OpenProcess + GetExitCodeProcess)."""
+    import ctypes
+    k = ctypes.windll.kernel32
+    h = k.OpenProcess(0x1000, False, pid)      # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return False
+    try:
+        code = ctypes.c_ulong()
+        return bool(k.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == 259    # STILL_ACTIVE
+    finally:
+        k.CloseHandle(h)
+
+
+def watch_parent(pid, every=2.0):
+    """Exit when the window that started us is gone. 08.12 and 09.12: a fo_voice.py from a closed window lived on,
+    and every phrase reached the next window twice."""
+    def run():
+        while True:
+            time.sleep(every)
+            try:
+                alive = process_alive(pid)
+            except Exception:  # noqa  (not Windows / no ctypes: keep running)
+                return
+            if not alive:
+                os._exit(0)
+
+    threading.Thread(target=run, daemon=True, name="parent-watch").start()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--print", action="store_true", help="только печатать, в окно не отправлять")
@@ -511,7 +548,10 @@ def main():
     ap.add_argument("--devices", action="store_true", help="список микрофонов")
     ap.add_argument("--always", action="store_true", help="слушать всегда (без клавиши), как listen=always")
     ap.add_argument("--level", type=int, help="порог речи для --always (по умолчанию vad_level или 600)")
+    ap.add_argument("--parent", type=int, help="PID окна: выйти, когда оно закрылось")
     args = ap.parse_args()
+    if args.parent:
+        watch_parent(args.parent)
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:  # noqa
