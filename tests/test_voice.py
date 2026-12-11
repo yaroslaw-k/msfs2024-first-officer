@@ -121,6 +121,25 @@ def test_noise_floor_raises_threshold():
     assert al.events and al.events[0][0] == "press"
 
 
+def test_mute_key_drops_phrase_and_ignores_speech():
+    fo_voice.beep = lambda f, ms: None
+    al = make()
+    feed(al, 80, 5)
+    feed(al, 3000, 4)                                      # a phrase starts
+    assert al.events[0][0] == "press"
+    al.set_muted(True)                                     # Ctrl down mid-phrase: dropped
+    assert al.events[-1] == ("cancel",), al.events
+    n = len(al.events)
+    feed(al, 3000, 30)                                     # talking while muted: nothing heard
+    assert len(al.events) == n, al.events
+    al.set_muted(True)                                     # key auto-repeat: no second cancel
+    assert len(al.events) == n
+    al.set_muted(False)
+    feed(al, 80, 3)
+    feed(al, 3000, 2)                                      # heard again after release
+    assert al.events[-1][0] == "press", al.events
+
+
 if __name__ == "__main__":
     n = 0
     for name, fn in list(globals().items()):

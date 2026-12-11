@@ -45,6 +45,11 @@ Mastered: 6 flights 06–08.12.2026 (lessons — in `FIRST_OFFICER.md`, "Crew le
 - TOGA (for strict mode): `fo_input.py press ENGINE_TOGA_PUSH 1` — **not verified**. Verify on the ground/in flight:
   on the PFD the FD should go to TO/GA; by simvar — `AUTOPILOT TAKEOFF POWER ACTIVE` or the FD mode. It does not give TOGA thrust —
   the captain moves the throttles. If it does not work — look for `event AUTO_THROTTLE_TO_GA` / other input events with GA/TOGA.
+- Panel lighting ✓ 09.12 (LIMF, night, captain confirmed): `event PANEL_LIGHTS_ON` alone turns it on (simvar
+  `LIGHT PANEL` = 1). Input events `LIGHTING_PANEL_1` 1 and `LIGHTING_POTENTIOMETER_15..18` 100 were sent after — not needed,
+  and soon after the panel went dim: `LIGHT POTENTIOMETER:3` = 5 % (probably `LIGHTING_PANEL_1` 1 = the panel dimmer at
+  its low end). Fix ✓: `event LIGHT_POTENTIOMETER_3_SET 100` — bright again. So: `PANEL_LIGHTS_ON` + pot 3 = 100.
+  The sim flashlight is not a K-event (`FLASHLIGHT` — NAME_UNRECOGNIZED): the captain's key.
 - Did not work (simvar unchanged): `ELECTRICAL_SWITCH_BATTERY_MASTER` 0/1/2, `ELECTRICAL_BATTERY_DISCONNECT` 0/1,
   `DEICE_PITOT_1/2` = 1 (later pitot heat turned out to be ON — unclear whether from this or from the captain). The rest not verified.
 

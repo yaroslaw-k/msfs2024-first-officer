@@ -459,14 +459,18 @@ class AlwaysListen(PushToTalk):
     loud audio = noise, dropped. The threshold is max(level, 3 x noise floor); the floor follows the quiet
     background (engine noise through speakers raises it). While the window speaks (.fo_tts_until) the mic keeps
     recording (09.12: muting it lost the captain's commands in a stream of warnings), and a phrase heard then is
-    dropped only if its text is the window's own speech (is_echo). Headphones are still the better choice."""
+    dropped only if its text is the window's own speech (is_echo). Headphones are still the better choice.
+    Holding the mute key (ptt_key, Left Ctrl by default) mutes the mic: a phrase in progress is dropped, nothing is
+    heard until the key is released (09.12: the captain asked for a way to talk past the copilot)."""
 
     END_SILENCE_MS = 800
     MIN_SPEECH_MS = 400
     PREROLL = 3
 
-    def __init__(self, key, out, level=600, mic=None, headphones=False):
+    def __init__(self, key, out, level=600, mic=None, headphones=False, mute_key="left ctrl"):
         super().__init__(key, out, ptt_key="", mic=mic)
+        self.mute_key = mute_key
+        self.muted = False
         self.level = level
         self.headphones = headphones   # the mic cannot hear the window: no echo check at all
         self.noise = level / 3.0
@@ -494,7 +498,19 @@ class AlwaysListen(PushToTalk):
         rms = (sum(x * x for x in struct.unpack(f"<{n}h", data)) / n) ** 0.5
         self.step(data, rms)
 
+    def set_muted(self, muted):
+        if muted == self.muted:
+            return              # key auto-repeat
+        self.muted = muted
+        if muted:
+            self.loud, self.pre = 0, []
+            if self.active is not None:
+                self.cancel()   # the phrase being spoken when the key went down is not for the copilot
+        beep(400 if muted else 1000, 60)
+
     def step(self, data, rms):
+        if self.muted:
+            return              # muted voice is not background noise either: the floor stays where it was
         thr = max(self.level, 3 * self.noise)
         a = self.active
         if a is None:
@@ -549,10 +565,27 @@ class AlwaysListen(PushToTalk):
 
         threading.Thread(target=self.loop.run_forever, daemon=True).start()
         asyncio.run_coroutine_threadsafe(self._housekeeping(), self.loop)
+        mute_note = ""
+        if self.mute_key:
+            try:
+                import keyboard
+                names = {self.mute_key}
+                if self.mute_key.startswith("left "):
+                    names.add(self.mute_key[5:])     # `keyboard` calls Left Ctrl just "ctrl" (see PushToTalk.run)
+
+                def hook(ev):
+                    if (ev.name or "").lower() in names:
+                        self.set_muted(ev.event_type == "down")
+
+                keyboard.hook(hook)
+                mute_note = f", {self.mute_key.upper()} держишь — микрофон выключен"
+            except Exception as e:  # noqa
+                mute_note = f", мут по клавише недоступен: {e!r}"
         with sd.RawInputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=FRAME_BYTES // 2,
                                device=self.mic, callback=self.on_audio):
             dev = sd.query_devices(self.mic if self.mic is not None else sd.default.device[0])
-            self.out.status(f"готов: слушаю всегда, просто говори (микрофон: {dev['name']}, порог {self.level})")
+            self.out.status(f"готов: слушаю всегда, просто говори (микрофон: {dev['name']}, порог {self.level}"
+                            f"{mute_note})")
             while True:
                 time.sleep(1)
 
@@ -623,7 +656,8 @@ def main():
     try:
         if args.always or cfg.get("listen") == "always":
             AlwaysListen(key, out, args.level or int(cfg.get("vad_level", 600)), cfg.get("mic"),
-                         headphones=str(cfg.get("headphones", "off")).lower() in ("on", "true", "1")).run()
+                         headphones=str(cfg.get("headphones", "off")).lower() in ("on", "true", "1"),
+                         mute_key=cfg.get("ptt_key", "left ctrl")).run()
         else:
             PushToTalk(key, out, cfg.get("ptt_key", "left ctrl"), cfg.get("mic")).run()
     except KeyboardInterrupt:
