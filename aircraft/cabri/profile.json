@@ -1,0 +1,74 @@
+{
+ "name": "Guimbal Cabri G2",
+ "short": "CABRI",
+ "match": [
+  "cabri"
+ ],
+ "engine": "piston",
+ "flap_labels": [],
+ "vle": 0,
+ "vfe": [],
+ "vne_per_1000": 2.0,
+ "nr_green": [
+  515,
+  540
+ ],
+ "clean_min": 0,
+ "fuel_low": 0,
+ "mach_changeover": 0.0,
+ "changeover_alt": 0,
+ "climb_n1_min": 0,
+ "climb_hint": "",
+ "level_off_hint": "",
+ "cruise_n1_hints": false,
+ "auto_flaps": false,
+ "fmc_event": "",
+ "fmc_keys": {},
+ "fmc_chars": {},
+ "buttons": {},
+ "lights": {},
+ "views": {
+  "home": [
+   2,
+   0,
+   "whole panel and the tablet, forward"
+  ],
+  "panel": [
+   2,
+   0,
+   "instruments: EPM (PWR, NR, fuel), altimeter, ADI, ASI"
+  ],
+  "switches": [
+   2,
+   1,
+   "VSI, CDI, switch row, GTN 650, transponder, intercom"
+  ],
+  "collective": [
+   2,
+   2,
+   "collective, trims, GTN"
+  ],
+  "fuel": [
+   2,
+   3,
+   "breakers and the fuel valve behind the seats"
+  ],
+  "placard": [
+   2,
+   4,
+   "VNE placard, rotor brake"
+  ]
+ },
+ "autothrottle": false,
+ "alt_event": "",
+ "alt_slot": 0,
+ "ice": {},
+ "seatbelts": {},
+ "takeoff_flaps": [],
+ "v1": 0,
+ "vr": 0,
+ "v2": 0,
+ "vt": 0,
+ "vref": 0,
+ "vne": 130
+}

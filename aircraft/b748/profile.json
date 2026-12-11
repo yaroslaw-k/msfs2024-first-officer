@@ -1,0 +1,320 @@
+{
+ "name": "Boeing 747-8 Intercontinental",
+ "short": "747",
+ "match": [
+  "747-8",
+  "b748"
+ ],
+ "engine": "jet",
+ "flap_labels": [
+  "UP",
+  "1",
+  "5",
+  "10",
+  "20",
+  "25",
+  "30"
+ ],
+ "vle": 270,
+ "vfe": [
+  285,
+  265,
+  245,
+  235,
+  210,
+  180
+ ],
+ "clean_min": 0,
+ "fuel_low": 0,
+ "mach_changeover": 0.0,
+ "changeover_alt": 0,
+ "climb_n1_min": 0,
+ "climb_hint": "",
+ "level_off_hint": "",
+ "cruise_n1_hints": false,
+ "auto_flaps": false,
+ "fmc_event": "FMC_B747_1_{}",
+ "fmc_keys": {
+  "INIT": "BUTTON_INIT",
+  "RTE": "BUTTON_RTE",
+  "DEPARR": "BUTTON_DEPARR",
+  "ATC": "BUTTON_ATC",
+  "VNAV": "BUTTON_VNAV",
+  "FIX": "BUTTON_FIX",
+  "LEGS": "BUTTON_LEGS",
+  "HOLD": "BUTTON_HOLD",
+  "FMCCOMM": "BUTTON_FMCCOMM",
+  "PROG": "BUTTON_PROG",
+  "MENU": "BUTTON_MENU",
+  "NAVRAD": "BUTTON_NAVRAD",
+  "EXEC": "BUTTON_EXEC",
+  "CLR": "BUTTON_CLR",
+  "DEL": "BUTTON_DEL",
+  "PREVPAGE": "BUTTON_PREVPAGE",
+  "NEXTPAGE": "BUTTON_NEXTPAGE",
+  "PREV": "BUTTON_PREVPAGE",
+  "NEXT": "BUTTON_NEXTPAGE",
+  "DEP": "BUTTON_DEPARR",
+  "ARR": "BUTTON_DEPARR",
+  "IDX": "BUTTON_INIT",
+  "INITREF": "BUTTON_INIT",
+  "PERF": "BUTTON_INIT",
+  "CLB": "BUTTON_VNAV",
+  "FMCCOM": "BUTTON_FMCCOMM",
+  "RAD": "BUTTON_NAVRAD",
+  "L1": "SOFTKEY_L_1",
+  "L2": "SOFTKEY_L_2",
+  "L3": "SOFTKEY_L_3",
+  "L4": "SOFTKEY_L_4",
+  "L5": "SOFTKEY_L_5",
+  "L6": "SOFTKEY_L_6",
+  "R1": "SOFTKEY_R_1",
+  "R2": "SOFTKEY_R_2",
+  "R3": "SOFTKEY_R_3",
+  "R4": "SOFTKEY_R_4",
+  "R5": "SOFTKEY_R_5",
+  "R6": "SOFTKEY_R_6"
+ },
+ "fmc_chars": {},
+ "buttons": {
+  "at_toggle": "AUTOPILOT_AUTOTHROTTLE_ARM",
+  "cmd": [
+   "AUTOPILOT_AUTOPILOT_ENGAGE_1",
+   1
+  ],
+  "flch": [
+   "AUTOPILOT_FLC_BUTTON",
+   1
+  ],
+  "belts": [
+   "AIRLINER_KNOB_SEATBELTS",
+   2
+  ],
+  "belts_auto": [
+   "AIRLINER_KNOB_SEATBELTS",
+   1
+  ],
+  "eai1_auto": [
+   "DEICE_SWITCH_ENGINE_1",
+   1
+  ],
+  "eai2_auto": [
+   "DEICE_SWITCH_ENGINE_2",
+   1
+  ],
+  "eai3_auto": [
+   "DEICE_SWITCH_ENGINE_3",
+   1
+  ],
+  "eai4_auto": [
+   "DEICE_SWITCH_ENGINE_4",
+   1
+  ],
+  "wai_auto": [
+   "DEICE_SWITCH_WING",
+   1
+  ],
+  "ab_rto": [
+   "HANDLING_AUTOBRAKE_1",
+   0
+  ],
+  "ab_off": [
+   "HANDLING_AUTOBRAKE_1",
+   1
+  ],
+  "ab_disarm": [
+   "HANDLING_AUTOBRAKE_1",
+   2
+  ],
+  "ab_1": [
+   "HANDLING_AUTOBRAKE_1",
+   3
+  ],
+  "ab_2": [
+   "HANDLING_AUTOBRAKE_1",
+   4
+  ],
+  "ab_3": [
+   "HANDLING_AUTOBRAKE_1",
+   5
+  ],
+  "ab_4": [
+   "HANDLING_AUTOBRAKE_1",
+   6
+  ],
+  "ab_max": [
+   "HANDLING_AUTOBRAKE_1",
+   7
+  ]
+ },
+ "lights": {
+  "taxi": {
+   "on": [
+    [
+     "LIGHTING_TAXI_3",
+     1
+    ]
+   ],
+   "off": [
+    [
+     "LIGHTING_TAXI_3",
+     0
+    ]
+   ]
+  },
+  "turnoff": {
+   "on": [
+    [
+     "LIGHTING_TAXI_1",
+     1
+    ],
+    [
+     "LIGHTING_TAXI_2",
+     1
+    ]
+   ],
+   "off": [
+    [
+     "LIGHTING_TAXI_1",
+     0
+    ],
+    [
+     "LIGHTING_TAXI_2",
+     0
+    ]
+   ]
+  }
+ },
+ "views": {
+  "home": [
+   2,
+   2,
+   "forward, centre of the cockpit: runway, MCP, all upper displays (1:1 = the left seat, but type 1 does not always set)"
+  ],
+  "mcp": [
+   2,
+   2,
+   "centre: whole MCP, EFIS panels, EICAS page buttons, all upper displays"
+  ],
+  "pfd": [
+   2,
+   0,
+   "left PFD (FMA) and ND close-up, EFIS panel, standby, EICAS"
+  ],
+  "panel": [
+   2,
+   1,
+   "centre panel: EICAS, flap/gear placards, gear lever, autobrake, lower EICAS, both CDUs"
+  ],
+  "cdu": [
+   2,
+   3,
+   "left and right CDU close-up, lower EICAS, autobrake"
+  ],
+  "cdu_r": [
+   2,
+   3,
+   "same as cdu: the right CDU"
+  ],
+  "radio": [
+   2,
+   5,
+   "aft pedestal: COM panels, centre CDU, transponder, seat belts, rudder trim, fuel control"
+  ],
+  "pedestal": [
+   2,
+   8,
+   "throttles, flap lever, speedbrake lever (seen from the front, upside down)"
+  ],
+  "overhead": [
+   2,
+   6,
+   "overhead: electrics, hydraulics, fuel, anti-ice, lights (bottom row), air"
+  ],
+  "aft": [
+   2,
+   7,
+   "upper overhead: IRS, APU, fire handles, yaw dampers, pressurisation"
+  ]
+ },
+ "autothrottle": true,
+ "alt_event": "",
+ "ice": {
+  "eng": {
+   "on": [
+    [
+     "DEICE_SWITCH_ENGINE_1",
+     2
+    ],
+    [
+     "DEICE_SWITCH_ENGINE_2",
+     2
+    ],
+    [
+     "DEICE_SWITCH_ENGINE_3",
+     2
+    ],
+    [
+     "DEICE_SWITCH_ENGINE_4",
+     2
+    ]
+   ],
+   "off": [
+    [
+     "DEICE_SWITCH_ENGINE_1",
+     0
+    ],
+    [
+     "DEICE_SWITCH_ENGINE_2",
+     0
+    ],
+    [
+     "DEICE_SWITCH_ENGINE_3",
+     0
+    ],
+    [
+     "DEICE_SWITCH_ENGINE_4",
+     0
+    ]
+   ]
+  },
+  "wing": {
+   "on": [
+    [
+     "DEICE_SWITCH_WING",
+     2
+    ]
+   ],
+   "off": [
+    [
+     "DEICE_SWITCH_WING",
+     0
+    ]
+   ]
+  }
+ },
+ "seatbelts": {
+  "on": [
+   [
+    "AIRLINER_KNOB_SEATBELTS",
+    2
+   ]
+  ],
+  "off": [
+   [
+    "AIRLINER_KNOB_SEATBELTS",
+    0
+   ]
+  ]
+ },
+ "takeoff_flaps": [
+  "10",
+  "20"
+ ],
+ "v1": 0,
+ "vr": 0,
+ "v2": 0,
+ "vt": 0,
+ "vref": 0,
+ "alt_slot": 3
+}

@@ -58,11 +58,13 @@ class SimClient:
         self.connected = False
         self.state = {}
         self.last_data = 0.0
+        self.alias = {}             # state key -> key it is read from (see poll)
         self.exceptions = {}          # sendID -> (name, index, time)
         self.event_ids = {}
         self.add_ids = {}             # sendID -> var key (main definition)
         self.bad_vars = set()
         self.once = {}                # request id -> result
+        self.once_defs = {}           # (name, unit, kind) -> definition id: the sim allows ~1000 definitions per connection
         self._next_id = 100
 
     # ------------------------------------------------------------ basics
@@ -82,6 +84,7 @@ class SimClient:
                 return False
             self.connected = True
             self.event_ids.clear()
+            self.once_defs.clear()
             self.state = {}
             self.last_data = 0.0
             self._define()
@@ -141,6 +144,9 @@ class SimClient:
                             st = {}
                             for (key, _, _, kind), v in zip(self.vars, vals):
                                 st[key] = v if kind == "f" else v.split(b"\0", 1)[0].decode("latin-1")
+                            for key, src in self.alias.items():     # a type that keeps a value in another variable
+                                if src in st:
+                                    st[key] = st[src]
                             self.state = st
                             self.last_data = time.time()
                             got = True
@@ -185,17 +191,31 @@ class SimClient:
         return None
 
     # ------------------------------------------------------------ one-off simvar get/set
+    def _once_def(self, name, unit, kind):
+        """(definition id, send id or None if reused). One definition per variable: a new one on every read ran into the
+        sim's limit after a few hundred reads (747, 2026-12-11: every `get` failed until the window restarted)."""
+        key = (name.upper(), unit, kind)
+        if key in self.once_defs:
+            return self.once_defs[key], None
+        did = self.once_defs[key] = self._new_id()
+        if kind == "f":
+            self.dll.SimConnect_AddToDataDefinition(self.h, did, name.encode(), unit.encode(), DT_FLOAT64, 0, UNUSED)
+        else:
+            self.dll.SimConnect_AddToDataDefinition(self.h, did, name.encode(), None, STR_TYPES[kind][0], 0, UNUSED)
+        return did, self._sent_id()
+
+    def _drop_once_def(self, name, unit, kind):
+        with self.lock:
+            did = self.once_defs.pop((name.upper(), unit, kind), None)
+            if did is not None and self.connected:
+                self.dll.SimConnect_ClearDataDefinition(self.h, did)
+
     def get_once(self, name, unit, kind="f", timeout=1.5):
         with self.lock:
             if not self.connected:
                 raise ConnectionError("нет связи с симулятором")
-            did = self._new_id()
+            did, add_id = self._once_def(name, unit, kind)
             rid = self._new_id()
-            if kind == "f":
-                self.dll.SimConnect_AddToDataDefinition(self.h, did, name.encode(), unit.encode(), DT_FLOAT64, 0, UNUSED)
-            else:
-                self.dll.SimConnect_AddToDataDefinition(self.h, did, name.encode(), None, STR_TYPES[kind][0], 0, UNUSED)
-            add_id = self._sent_id()
             self.once[rid] = None
             self.dll.SimConnect_RequestDataOnSimObject(self.h, rid, did, 0, PERIOD_ONCE, 0, 0, 0, 0)
         t0 = time.time()
@@ -207,6 +227,7 @@ class SimClient:
                 return raw[:STR_TYPES[kind][1]].split(b"\0", 1)[0].decode("latin-1")
             if add_id in self.exceptions:
                 self.once.pop(rid, None)
+                self._drop_once_def(name, unit, kind)
                 raise ValueError(f"симулятор не знает переменную {name} ({self.exceptions[add_id][0]})")
             time.sleep(0.02)
         self.once.pop(rid, None)
@@ -216,13 +237,13 @@ class SimClient:
         with self.lock:
             if not self.connected:
                 raise ConnectionError("нет связи с симулятором")
-            did = self._new_id()
-            self.dll.SimConnect_AddToDataDefinition(self.h, did, name.encode(), unit.encode(), DT_FLOAT64, 0, UNUSED)
-            add_id = self._sent_id()
+            did, add_id = self._once_def(name, unit, "f")
             data = ctypes.c_double(float(value))
             self.dll.SimConnect_SetDataOnSimObject(self.h, did, 0, 0, 0, 8, ctypes.cast(byref(data), c_void_p))
             set_id = self._sent_id()
         time.sleep(0.25)
         for i in (add_id, set_id):
             if i in self.exceptions:
+                if i == add_id:
+                    self._drop_once_def(name, unit, "f")
                 raise ValueError(f"не удалось записать {name} ({self.exceptions[i][0]})")

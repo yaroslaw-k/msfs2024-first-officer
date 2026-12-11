@@ -1,0 +1,79 @@
+{
+ "name": "Airbus H125 (AS350 B3e)",
+ "short": "H125",
+ "match": [
+  "h125"
+ ],
+ "engine": "turboprop",
+ "flap_labels": [],
+ "vle": 0,
+ "vfe": [],
+ "vne_per_1000": 3.0,
+ "nr_green": [
+  375,
+  410
+ ],
+ "clean_min": 0,
+ "fuel_low": 0,
+ "mach_changeover": 0.0,
+ "changeover_alt": 0,
+ "climb_n1_min": 0,
+ "climb_hint": "",
+ "level_off_hint": "",
+ "cruise_n1_hints": false,
+ "auto_flaps": false,
+ "fmc_event": "",
+ "fmc_keys": {},
+ "fmc_chars": {},
+ "buttons": {},
+ "lights": {},
+ "views": {
+  "home": [
+   2,
+   0,
+   "whole panel, radios, cyclic"
+  ],
+  "instruments": [
+   2,
+   1,
+   "VEMD (FLI, oil), NR, ASI, altimeter, CWP"
+  ],
+  "clock": [
+   2,
+   2,
+   "ELT, clock, turn indicator"
+  ],
+  "switches": [
+   2,
+   3,
+   "GTN 650, BATT/GENE/A-COL/HORN, PITOT, COM2, audio panel"
+  ],
+  "overhead": [
+   2,
+   4,
+   "ENG START, rotor brake, fuel shutoff"
+  ],
+  "collective": [
+   2,
+   5,
+   "collective head, HYD, lights"
+  ],
+  "breakers": [
+   2,
+   6,
+   "breakers"
+  ]
+ },
+ "autothrottle": false,
+ "alt_event": "",
+ "alt_slot": 0,
+ "ice": {},
+ "seatbelts": {},
+ "takeoff_flaps": [],
+ "v1": 0,
+ "vr": 0,
+ "v2": 0,
+ "vt": 0,
+ "vref": 0,
+ "vne": 155
+}

@@ -11,7 +11,7 @@ Two parts:
 - **Claude Code in this folder**: the first officer itself. Reads `CLAUDE.md` → `FIRST_OFFICER.md`, drives the window
   through the `fo.cmd` CLI, sees the cockpit through screenshots, hears you through the window's log.
 
-Well tested on the Cessna Citation CJ4 (many flights). Partly: Boeing 737 MAX 8 BBJ, Cessna 172SP G1000, DG LS8-18
+Well tested on the Cessna Citation CJ4 (many flights). Partly: Boeing 737 MAX 8 BBJ, Boeing 747-8i (one flight), Guimbal Cabri G2 helicopter (one flight), H125 helicopter (one flight), Cessna 172SP G1000, DG LS8-18
 glider. Works with any other aircraft too, just without type limits; how to teach the first officer a new type —
 `aircraft/NEW_TYPE.md`.
 

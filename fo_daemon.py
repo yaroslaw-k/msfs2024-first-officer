@@ -29,6 +29,7 @@ SETTINGS_FILE = os.path.join(HERE, "fo_settings.json")
 VARS = [
     ("title", "TITLE", None, "s128"),
     ("atc_model", "ATC MODEL", None, "s32"),
+    ("category", "CATEGORY", None, "s32"),       # "Airplane" / "Helicopter"
     # aircraft type: engines and design speeds (for an aircraft without a profile yet)
     ("eng_type", "ENGINE TYPE", "Enum", "f"),
     ("n_eng", "NUMBER OF ENGINES", "Number", "f"),
@@ -61,6 +62,7 @@ VARS = [
     ("hdg_bug", "AUTOPILOT HEADING LOCK DIR", "Degrees", "f"),
     ("ap_alt_hold", "AUTOPILOT ALTITUDE LOCK", "Bool", "f"),
     ("ap_alt", "AUTOPILOT ALTITUDE LOCK VAR", "Feet", "f"),
+    ("ap_alt3", "AUTOPILOT ALTITUDE LOCK VAR:3", "Feet", "f"),     # the MCP window on a type with alt_slot 3 (747)
     ("ap_vs", "AUTOPILOT VERTICAL HOLD", "Bool", "f"),
     ("ap_vs_var", "AUTOPILOT VERTICAL HOLD VAR", "Feet per minute", "f"),
     ("ap_flc", "AUTOPILOT FLIGHT LEVEL CHANGE", "Bool", "f"),
@@ -115,6 +117,10 @@ VARS = [
     ("n1_2", "TURB ENG N1:2", "Percent", "f"),
     ("rpm1", "GENERAL ENG RPM:1", "RPM", "f"),
     ("mp1", "RECIP ENG MANIFOLD PRESSURE:1", "inHg", "f"),
+    ("nr", "ROTOR RPM:1", "RPM", "f"),           # helicopter: main rotor
+    ("nr_pct", "ROTOR RPM PCT:1", "Percent", "f"),
+    ("gov", "ROTOR GOV ACTIVE:1", "Bool", "f"),
+    ("ap_avail", "AUTOPILOT AVAILABLE", "Bool", "f"),
     ("trq1", "TURB ENG MAX TORQUE PERCENT:1", "Percent", "f"),
     ("fp_active", "GPS IS ACTIVE FLIGHT PLAN", "Bool", "f"),
     ("wp_id", "GPS WP NEXT ID", None, "s8"),
@@ -530,6 +536,10 @@ class Monitor(copilot.Copilot):
         fo = getattr(self.sim, "fo", None)
         return fo.glider() if fo else super().glider()
 
+    def heli(self):
+        fo = getattr(self.sim, "fo", None)
+        return fo.heli() if fo else super().heli()
+
     def transition(self):
         fo = getattr(self.sim, "fo", None)
         return fo.transition() if fo else super().transition()
@@ -589,7 +599,8 @@ def sim_data_problem(s):
         return f"позиция {lat:.2f}/{lon:.2f}"
     if not -2000 <= alt <= 60000:
         return f"высота {alt:,.0f} ft"
-    if not ground and g("ias") < 1 and g("gs") < 1 and g("tas") < 1:
+    hover = str(s.get("category") or "").lower().startswith("heli") and g("nr_pct") > 50    # Cabri 11.12: no speed is normal
+    if not ground and not hover and g("ias") < 1 and g("gs") < 1 and g("tas") < 1:
         return "в воздухе без скорости"
     if ground and g("gs") > 180:
         return f"на земле GS {g('gs'):.0f}"
@@ -723,7 +734,7 @@ class Advisor:
         cfg = self.fo.cfg
         air = not b(g("on_ground"))
         ap = b(g("ap"))
-        glider = self.fo.glider()
+        glider, heli = self.fo.glider(), self.fo.heli()
 
         # --- reposition / skip (slew, "skip to approach", flight reload): report once, after the values settle
         dt = now - p["_t"]
@@ -798,10 +809,13 @@ class Advisor:
         if was_air and not air:
             self.takeoff_pending, self.climbout, self.landed_at = False, False, now
             self.touchdown_at = now
+            self.landed_hdg = g("hdg")     # runway heading: LDG stays on until we turn off the runway
         if getattr(cfg, "routine", False):
-            self.routine(s, p, now, air, glider)
+            self.routine(s, p, now, air, glider or heli)
         if glider:
             self.glider_watch(s, now, air)
+        if heli:
+            self.heli_watch(s, now, air)
 
         if not air:
             self.takeoff_config(s, p, now)
@@ -814,7 +828,7 @@ class Advisor:
         if self.climbout and ra > 1500:
             self.climbout = False
         # a glider sinks all the time between thermals: no DON'T SINK
-        if self.climbout and ra > 50 and vs_now < -100 and not glider:
+        if self.climbout and ra > 50 and vs_now < -100 and not glider and not heli:
             self.note("dont_sink", f"DON'T SINK: VS {vs_now:+.0f}, RA {ra:.0f} — тангаж вверх!", 5,
                       en="don't sink, don't sink")
         # sink rate: roughly GPWS mode 1 (DABB 08.12: VS -4 000 at 1 300 ft on the final)
@@ -836,7 +850,7 @@ class Advisor:
                       en=f"speed {ias:.0f}, limit {cfg.spd_limit} below ten thousand")
         # --- stall warning of the sim itself: works on any type, even without Vref / clean_min in the profile
         # (737 08.12: 110 kt with flaps 40 and the window silent)
-        if b(g("stall")) and ra > 50 and not b(g("on_ground")):
+        if b(g("stall")) and ra > 50 and not b(g("on_ground")) and not heli:
             self.note("stall", f"STALL — сваливание, IAS {ias:.0f}: нос вниз" + ("" if glider else ", РУД вперёд (TOGA)"),
                       3, en="stall, stall")
         # --- low speed
@@ -850,7 +864,7 @@ class Advisor:
         self.ias_tr.add(now, ias)
         r = self.ias_tr.rate()
         if (r is not None and r < -1.5 and flaps == 0 and not gear and ias < 180 and g("vs") > 300 and ra > 400
-                and not glider):    # a glider pulling up into a thermal does exactly this
+                and not glider and not heli):    # a glider pulling up into a thermal does exactly this
             self.note("decay", f"Скорость падает: IAS {ias:.0f}, {r:+.1f} kt/с в наборе — опусти нос / РУД вперёд", 10,
                       en="speed decaying, lower the nose")
         # --- NAV on, but the aircraft is not on the FMS route (LNAV only armed, or flying parallel)
@@ -883,7 +897,7 @@ class Advisor:
         # --- icing conditions with engine anti-ice off
         prc = int(round(g("precip")))
         wet = b(g("in_cloud")) or prc & 4 or prc & 8
-        if "ai_eng1" in s and wet and g("tat") <= 10 and not (b(g("ai_eng1")) and b(g("ai_eng2"))) and not glider:
+        if "ai_eng1" in s and wet and g("tat") <= 10 and not (b(g("ai_eng1")) and b(g("ai_eng2"))) and not glider and not heli:
             self.note("icing", f"Условия обледенения (TAT {g('tat'):+.0f}°C, видимая влага) — обогрев двигателей ВЫКЛ. "
                                f"«ice eng on»?", 90, en="icing conditions, engine anti ice off")
         if g("ice_pct") > 5:
@@ -920,6 +934,30 @@ class Advisor:
             self.cruise_since = None
             self.mach_tr.clear()
 
+    VRS_IAS, VRS_VS = 30, -300      # below this speed a descent faster than this risks the vortex ring state
+
+    def heli_watch(self, s, now, air):
+        """Rotor RPM, governor, vortex ring state."""
+        g = lambda k: s.get(k) or 0.0
+        nr, pct = g("nr"), g("nr_pct")
+        if pct > 85 and "gov" in s and not b(g("gov")):
+            self.note("gov", "GOVERNOR ВЫКЛ — обороты держишь сам коррекцией", 60, en="governor off")
+        if not air:
+            return
+        green = getattr(self.fo.cfg, "nr_green", None) or []
+        x, (lo, hi) = (nr, green) if len(green) == 2 else (pct, (97, 104))
+        unit = "" if len(green) == 2 else "%"
+        if x > 0:
+            if x < lo:
+                self.note("nr_low", f"МАЛЫ ОБОРОТЫ ВИНТА: NR {x:.0f}{unit} (зелёная {lo}–{hi}) — шаг ВНИЗ, газ полностью", 3,
+                          en="low rotor R P M, lower collective")
+            elif x > hi:
+                self.note("nr_high", f"Велики обороты винта: NR {x:.0f}{unit} (зелёная {lo}–{hi}) — шаг чуть вверх", 6,
+                          en="high rotor R P M")
+        if g("ra") > 20 and g("ias") < self.VRS_IAS and g("vs") < self.VRS_VS:
+            self.note("vrs", f"ВИХРЕВОЕ КОЛЬЦО близко: VS {g('vs'):+.0f} при IAS {g('ias'):.0f} — ручку вперёд, набери скорость", 4,
+                      en="settling with power, forward cyclic")
+
     def takeoff_config(self, s, p, now):
         """TAKEOFF CONFIG: takeoff thrust / the roll begins with the flaps outside the type's takeoff detents.
         EDRZ 09.12: the 737 rolled with flaps UP after ground checks; the chat noticed at 101 kt."""
@@ -949,8 +987,12 @@ class Advisor:
             self.landed_at = None
             self.takeoff_pending = False
         if not air:
-            # after landing, slowed to taxi speed: LDG off, TAXI on (flaps: copilot's auto, or here if auto is off)
-            if self.landed_at is not None and now - self.landed_at > 5 and g("gs") < 30:
+            # after landing, off the runway (turned > 35° from the landing heading at taxi speed): LDG off, TAXI on
+            # (flaps: copilot's auto, or here if auto is off). Not on the rollout: LIMF→EHAM 09.12 the mission
+            # penalized "landing lights off" when this fired at GS < 30 still on the runway.
+            hdg0 = getattr(self, "landed_hdg", None)
+            off_rwy = hdg0 is None or abs((g("hdg") - hdg0 + 180) % 360 - 180) > 35
+            if self.landed_at is not None and now - self.landed_at > 5 and g("gs") < 30 and off_rwy:
                 self.landed_at = None
                 cmds = []
                 sw = getattr(cfg, "lights", None) or {}     # switch lights: their simvars lie (737) - just set them
@@ -975,11 +1017,19 @@ class Advisor:
                 cmds.append("lights taxi off" if "turnoff" not in sw else "lights taxi turnoff off")
             self.act("after_takeoff", cmds, "После взлёта", "after takeoff items done")
         alt, palt = g("alt"), p.get("alt") or g("alt")
+        ta, tl = self.fo.transition()
+        if ta and alt < ta:
+            self.ta_armed = True       # below TA: the next climb through it sets STD once
+        elif ta and alt >= ta and b(g("baro_std")):
+            self.ta_armed = False      # already STD above TA: nothing to do until we are below TA again
+        # only when cleared above TA: EYPP 07.12 the AP levelled at 5 000 = TA, overshot it and the window set STD.
+        # Armed instead of "at the crossing": EHAM 09.12 ALT SEL was 5 000 = TA at the crossing, was raised to FL330
+        # a minute later, and STD never came (FL320 on QNH).
+        if (ta and getattr(self, "ta_armed", False) and alt >= ta and g("vs") > 0 and g("ap_alt") > ta + 500
+                and not b(g("baro_std"))):
+            self.ta_armed = False
+            self.act("ta", ["baro std"], f"Высота перехода {ta}: BARO STD", "transition altitude, standard set")
         if abs(alt - palt) < 1000:     # a real crossing, not a jump
-            ta, tl = self.fo.transition()
-            # only when cleared above TA: EYPP 07.12 the AP levelled at 5 000 = TA, overshot it and the window set STD
-            if ta and palt < ta <= alt and g("vs") > 0 and g("ap_alt") > ta + 500 and not b(g("baro_std")):
-                self.act("ta", ["baro std"], f"Высота перехода {ta}: BARO STD", "transition altitude, standard set")
             if tl and palt > tl >= alt and g("vs") < 0 and (b(g("baro_std")) or abs(g("baro") - g("qnh")) > 1.5):
                 self.act("tl", ["baro qnh"], f"Эшелон перехода: BARO QNH {g('qnh'):.0f}", "transition level, Q N H set")
 
@@ -1017,9 +1067,10 @@ class Advisor:
         baro = "STD" if b(g("baro_std")) else f"{g('baro'):.0f}"
         glider = fo.glider()
         where = f"ПЕРЕНОС: {'на земле' if b(g('on_ground')) else 'в воздухе'}, ALT {fnum(g('alt'))}, "
-        if glider:      # no AP, no fuel
-            fo_log("warn", where + f"RA {fnum(g('ra'))}, IAS {g('ias'):.0f}, BARO {baro} (QNH {g('qnh'):.0f})",
-                   en=f"reposition. altitude {g('alt'):.0f}")
+        heli = fo.heli()
+        if glider or heli:      # no AP; a glider has no fuel either
+            fo_log("warn", where + f"RA {fnum(g('ra'))}, IAS {g('ias'):.0f}, " + (f"{fuel}, " if heli else "")
+                   + f"BARO {baro} (QNH {g('qnh'):.0f})", en=f"reposition. altitude {g('alt'):.0f}")
         else:
             fo_log("warn", where + f"{ap}, ALT SEL {fnum(g('ap_alt'))}, {fuel}, BARO {baro} (QNH {g('qnh'):.0f})",
                    en=f"reposition. fuel {g('fuel'):.0f} pounds. autopilot {'on' if b(g('ap')) else 'off'}. "
@@ -1033,9 +1084,9 @@ class Advisor:
         cfg = fo.cfg
         ground = b(g("on_ground"))
         chk, chk_en = [], []
-        if "fd" in s and not b(g("fd")) and not glider:
+        if "fd" in s and not b(g("fd")) and not glider and not heli:
             chk.append("FD выкл"); chk_en.append("flight director")
-        if g("ap_alt") < 100 and not glider:
+        if g("ap_alt") < 100 and not glider and not heli:
             chk.append("ALT SEL 0"); chk_en.append("altitude preselect")
         if not ground and b(g("ap")) and b(g("ap_nav")) and not b(g("ap_hdg")) and not b(g("ap_apr")):
             # LIMW 07.12: after the skip NAV flew the sim's stale plan - into each slope of the valley in turn
@@ -1048,7 +1099,7 @@ class Advisor:
             chk.append(f"BARO {baro} ≠ QNH {qnh:.0f}"); chk_en.append("baro")
         elif not ground and g("alt") > tl + 1000 and not std:
             chk.append("BARO не STD"); chk_en.append("baro standard")
-        if ground and not glider:
+        if ground and not glider and not heli:
             chk.append(f"V-скорости{' в FMC' if cfg.fmc_event else ''} и «fo v» (сейчас {cfg.v1}/{cfg.vr}/{cfg.v2})")
             chk_en.append("V speeds")
         if chk:
@@ -1075,6 +1126,7 @@ class FirstOfficer:
         self.aircraft = pin if pin in self.profiles else fo_aircraft.GENERIC
         self.seen_type = None       # (TITLE, ATC MODEL) the profile was last chosen for
         self.cfg = make_cfg(self.aircraft, self.settings, self.profiles)
+        self.apply_alt_slot()
         self.monitor = Monitor(self.cfg, MonitorSim(self), None)
         self.advisor = Advisor(self)
         self.data_bad = None        # reason the sim data is garbage (loading), or None
@@ -1196,6 +1248,9 @@ class FirstOfficer:
     def glider(self):
         return self.engine_kind() == "none"
 
+    def heli(self):
+        return str(self.client.state.get("category") or "").strip().lower().startswith("heli")
+
     def set_aircraft(self, pid, why=""):
         """Switch the type profile. cfg is updated in place: the monitor and the advisor keep their references."""
         self.profiles = fo_aircraft.load_all()      # a profile edited during the session is picked up
@@ -1204,6 +1259,7 @@ class FirstOfficer:
         self.save_settings()                         # the previous type's V-speeds
         self.aircraft = pid
         vars(self.cfg).update(vars(make_cfg(pid, self.settings, self.profiles)))
+        self.apply_alt_slot()
         self.monitor.build_ra_calls()
         p = self.profiles[pid]
         title = (self.s.get("title") or "").strip()
@@ -1215,6 +1271,10 @@ class FirstOfficer:
         else:
             fo_log("info", f"Самолёт: {p['name']} (профиль aircraft/{pid}{', ' + why if why else ''})"
                            + (f" — «{title}»" if title else ""), speak=False)
+
+    def apply_alt_slot(self):
+        """ALT SEL of this type: the plain simvar, or the MCP's own altitude slot (profile alt_slot)."""
+        self.client.alias = {"ap_alt": "ap_alt3"} if getattr(self.cfg, "alt_slot", 0) == 3 else {}
 
     def detect_aircraft(self):
         """Pick the profile by TITLE / ATC MODEL when they change (a new flight / aircraft), unless pinned."""
@@ -1609,7 +1669,11 @@ class FirstOfficer:
                     if side is None:
                         raise ValueError("hdg 270 [L|R] — сторона разворота: L/лев или R/прав")
                 d = hdg_turn(self.g("hdg"), v, side)
-                if b(self.g("ap")) and not b(self.g("on_ground")) and abs(d) > HDG_LEAD:
+                ap_on = b(self.g("ap"))
+                if side and not ap_on and not b(self.g("on_ground")) and abs(d) > HDG_LEAD:
+                    time.sleep(0.5)     # «btn cmda; hdg 240 R» on one line: AP is on, the state is not updated yet (747 11.12)
+                    ap_on = b(self.g("ap"))
+                if ap_on and not b(self.g("on_ground")) and abs(d) > HDG_LEAD:
                     # big turn: lead the bug so the AP turns the intended way (see hdg_lead_bug)
                     sign = 1 if d > 0 else -1
                     bug, _ = hdg_lead_bug(self.g("hdg"), v, sign)
@@ -1643,6 +1707,12 @@ class FirstOfficer:
                 # 737 09.12: the K-event moved only the simvar, the MCP window kept 10 000 and the AP levelled
                 # there. The panel's own input event sets the window; the K-event keeps the simvar in step.
                 self.input_set(alt_ev, round(v))
+            if getattr(self.cfg, "alt_slot", 0) == 3:
+                # 747 11.12: the K-event moves slot 1, the MCP window is slot 3 (seen on look mcp)
+                self.client.set_once("AUTOPILOT ALTITUDE LOCK VAR:3", "feet", round(v))
+                if self.wait_for(lambda s: abs(s["ap_alt"] - v) <= 10):
+                    return f"✓ Заданная высота {fnum(v)} ft (окно MCP)"
+                return f"? Заданная высота: отправил {fnum(v)} ft, на MCP сейчас {fnum(self.g('ap_alt'))}"
             res = self.set_value("Заданная высота", "AP_ALT_VAR_SET_ENGLISH", round(v), "ap_alt", v, 10, fnum(v) + " ft")
             if alt_ev:
                 res += (f" — окно высоты на MCP: {alt_ev} = {round(v)} (input event не читается; проверка — "
@@ -2252,12 +2322,14 @@ class FirstOfficer:
             # AP │ lateral │ vertical │ targets
             lat, ver = self.modes()
             ap = b(g("ap"))
+            heli = self.heli()
             apg = [("AP ", ""), ("ВКЛ", ST_ON) if ap else ("выкл", "93" if not ground else ST_DIM),   # hand flying
                    ("  FD ", ""), on(b(g("fd"))), ("  YD ", ""), on(b(g("yd")))]
             alt_sel_st = ST_ALARM if ap and not ground and abs(g("ap_alt")) < 1 else ST_MODE
-            rows.append(row(apg, [(lat, ST_WARN if "?" in lat else ST_MODE)], [(ver, ST_MODE)],
-                            [(f"ALT SEL {fnum(g('ap_alt'))}", alt_sel_st), (f"  SPD {self.spd_target()}", ST_MODE)],
-                            widths=(27,)))
+            if not heli or b(g("ap_avail")):
+                rows.append(row(apg, [(lat, ST_WARN if "?" in lat else ST_MODE)], [(ver, ST_MODE)],
+                                [(f"ALT SEL {fnum(g('ap_alt'))}", alt_sel_st), (f"  SPD {self.spd_target()}", ST_MODE)],
+                                widths=(27,)))
 
         # configuration
         lights = [n for n, k in (("LDG", "l_landing"), ("TAXI", "l_taxi"), ("STRB", "l_strobe"),
@@ -2308,6 +2380,9 @@ class FirstOfficer:
         two = g("n_eng", 2) >= 2
         if eng == "none":
             return "без двигателя (планер)"
+        if self.heli():
+            rest = {"piston": f"MP {g('mp1'):.1f}", "turboprop": f"TRQ {g('trq1'):.0f}%"}.get(eng, f"NG {g('n1_1'):.0f}%")
+            return f"NR {g('nr'):.0f} ({g('nr_pct'):.0f}%)  {rest}" + ("" if b(g("gov")) else "  GOV выкл")
         if eng == "piston":
             return f"RPM {g('rpm1'):.0f}  MP {g('mp1'):.1f}"
         if eng == "turboprop":

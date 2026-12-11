@@ -22,6 +22,8 @@ BASE = dict(
     vle=0,                  # gear limit, kt (0 = unknown: no gear speed warning)
     vfe=[],                 # flap limit per detent 1..n, kt ([] = unknown: no flap speed warning)
     vne=0,                  # never exceed / Vmo, kt IAS (0 = unknown: no overspeed warning)
+    vne_per_1000=0.0,       # helicopter: VNE drops by this many kt per 1 000 ft (placard)
+    nr_green=[],            # helicopter: rotor RPM green arc [low, high] -> LOW / HIGH ROTOR RPM ([] = 97..104 % of normal)
     clean_min=0,            # low speed warning on a clean wing, kt (0 = off)
     fuel_low=0,             # low fuel warning, lb (0 = off)
     mach_changeover=0.0,    # IAS -> Mach in a climb (0 = no Mach advice)
@@ -48,6 +50,8 @@ BASE = dict(
                             # stays quiet while the AP speed target is within the limit
     alt_event="",           # input event that sets the MCP altitude window (737: FCC_ALTITUDE_SEL <ft>); "" = the
                             # K-event AP_ALT_VAR_SET_ENGLISH is enough (on the 737 it moves only the simvar)
+    alt_slot=0,             # altitude slot of the MCP window: 3 = AUTOPILOT ALTITUDE LOCK VAR:3 (747: the window and the
+                            # K-event use slot 1, the panel slot 3) - then ALT SEL is read from and written to it
     ice={},                 # anti-ice that are cockpit switches: {"eng": {"on": [["EVENT", v], ...], "off": [...]},
                             # "wing": {...}, "ws": {...}} ({} = K-events, checked by the simvars)
     seatbelts={},           # {"on": [["EVENT", v]], "off": [...]} ({} = the K-event toggle)

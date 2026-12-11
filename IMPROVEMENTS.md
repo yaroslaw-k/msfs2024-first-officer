@@ -164,3 +164,31 @@ Tests: `tests/test_advisor.py` 55, `tests/test_voice.py` 6. Verified live in Fre
 - After a crash the sim puts the aircraft back in the air, then on the ground — the window logs «ПЕРЕНОС» and a below-FL100 «РУД назад»
   for that frame. Noise; detect the crash reset (a jump right after a ground contact) and stay quiet.
 - «STALL» was repeated every 3 s for 20 s in a 50–70° bank — correct, but it drowns everything else; once per 10 s while it holds.
+
+## Done 2026-12-11: 747-8i, helicopters
+
+39. ✅ Profile `aircraft/b748/`. New profile field `alt_slot`: on the 747 the MCP altitude is slot 3 (test `test_alt_slot_profile`).
+40. ✅ Snapshots always via `PrintWindow` of the sim window: with the sim focused a chat window lying over it got into the frame.
+
+41. ✅ `get` reuses its SimConnect definition per variable: a new one on every read ran into the sim's limit after several hundred reads and
+    then every `get` / `look` failed until the window restarted (test `test_once_definitions_are_reused`; 1 200 reads in a row live).
+42. ✅ `hdg X R|L` on the same line as the AP button: the state still said «AP off», the bug went straight to X and the AP turned the
+    short way (URSS: left over the hills instead of right). Now it waits 0.5 s and reads again. **Not checked in flight yet.**
+43. ✅ 747 A/T ARM is a toggle — profile button `at_toggle` (was `at` with a value, which is wrong).
+
+44. ✅ Helicopters: recognised by `CATEGORY`; own callouts (`copilot.heli_step`, `Advisor.heli_watch`), profile fields `nr_green`,
+    `vne_per_1000`, profiles `aircraft/cabri/`, `aircraft/h125/`. Flown 2026-12-11: height calls, touchdown, sink rate, vortex ring ✓; VNE, rotor RPM and
+    governor calls have unit tests only.
+45. ✅ A hover with zero speed was taken for a loading screen: warnings paused for 9 s, then a false «ПЕРЕНОС»
+    (test `test_hover_is_not_garbage_data`). After the fix the speed fell to 2 kt in the air without a false alarm.
+
+## Found 2026-12-11 (747 free flight at URSS)
+
+- **«GO AROUND» raises the gear on an approach**: +500 ft/min and 100 ft above the lowest point is enough, so a pitch wobble on final at
+  N1 ~63 % retracted the gear twice (09:55:11, 09:55:47) while the captain was trying to land. Ask for go-around thrust as well, or only call it.
+- «РУД назад» is wrong advice when the throttles are already at idle (N1 25 %): say «nose up» instead.
+- «ПЕРЕНОС» after an ordinary landing: 09:58:29 touchdown at GS 189 was taken for garbage data, 11 s later the window reported a reposition
+  (the captain: «это не reposition, это я приземлился»). Two more jumps in the air (09:54:22, 09:56:01) — cause unknown, see 09.12.
+
+Open: `fmc clr` does nothing on the Working Title FMCs (CJ4, 747); `fmc read` takes the 747 ND for the CDU; fuel flow and N1 are read for
+engines 1 and 2 only (4 engines: half the flow, twice the endurance).

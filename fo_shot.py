@@ -1,9 +1,9 @@
-"""Screenshot of the MSFS window (e.g. to read the CJ4 FMC) - ONLY when the sim is the foreground window.
+"""Screenshot of the MSFS window (e.g. to read the CJ4 FMC) - only the sim's own window, in front or behind.
 
 A plain screen grab of the sim's area catches whatever window is on top: on 2026-12-06 an earlier ad-hoc
-script captured the captain's private chats instead of the FMC. So: find the MSFS window by its process,
-refuse unless it is the foreground window (checked before and after the grab), grab only its client area.
-PrintWindow is no alternative: DirectX windows come out black.
+script captured the captain's private chats instead of the FMC, and on 2026-12-11 so did the "sim is the foreground
+window" branch here (a chat window lay over the focused sim). So: find the MSFS window by its process and let it
+draw itself into our bitmap (PrintWindow with PW_RENDERFULLCONTENT).
 
     python fo_shot.py [fmc|full|X Y W H]      (or fo.cmd "shot fmc" while the FO window runs)
 """
@@ -182,16 +182,12 @@ def grab_window(hwnd, w, h):
 
 
 def grab_sim(hwnd):
-    """(w, h, rgb) of the whole sim client area. In front: from the screen; behind other windows: PrintWindow of
-    the sim window only (never the screen - that would catch the captain's own windows)."""
+    """(w, h, rgb) of the whole sim client area, always via PrintWindow of the sim window only. Never from the
+    screen: with the sim focused another window can still lie on top of it (747 11.12: a chat got into the frame)."""
     client = _client_rect(hwnd)
     if client[2] < 50 or client[3] < 50:
         raise ValueError("окно MSFS слишком маленькое")
-    cx, cy, cw, ch = client
-    if user32.GetForegroundWindow() == hwnd:
-        rgb = grab_screen(cx, cy, cw, ch)
-        if user32.GetForegroundWindow() == hwnd:
-            return cw, ch, rgb
+    cw, ch = client[2:]
     return cw, ch, grab_window(hwnd, cw, ch)
 
 

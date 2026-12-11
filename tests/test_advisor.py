@@ -44,6 +44,7 @@ class FakeFO:
     spd_target = fo_daemon.FirstOfficer.spd_target
     engine_kind = fo_daemon.FirstOfficer.engine_kind
     glider = fo_daemon.FirstOfficer.glider
+    heli = fo_daemon.FirstOfficer.heli
 
     def mode(self, name, want=True):
         self.calls.append((name, want))
@@ -299,6 +300,28 @@ def make_fo(state):
     return fo
 
 
+def test_alt_slot_profile():
+    # 747 11.12: the MCP window is altitude slot 3, the plain simvar (slot 1) is something else
+    fo = make_fo(dict(BASE, ap_alt=5000.0, ap_alt3=10300.0))
+    fo.cfg = fo_daemon.make_cfg("b748")
+    fo.apply_alt_slot()
+    assert fo.client.alias == {"ap_alt": "ap_alt3"}, fo.client.alias
+    sent = []
+
+    def set_once(name, unit, v):
+        sent.append((name, v))
+        fo.client.state["ap_alt"] = float(v)
+    fo.client.set_once = set_once
+    fo.wait_for = lambda pred, t=1.0: pred(fo.client.state)
+    import threading
+    fo.cmd_lock, fo.fresh, fo.detect_aircraft = threading.Lock(), (lambda: True), (lambda: None)
+    res = fo.execute("alt 12000")
+    assert sent == [("AUTOPILOT ALTITUDE LOCK VAR:3", 12000)] and res.startswith("✓"), (sent, res)
+    fo.cfg = fo_daemon.make_cfg("cj4")
+    fo.apply_alt_slot()
+    assert fo.client.alias == {}
+
+
 def test_frozen_data_pause_then_quiet_resume():
     # sim paused / crashed to the menu in flight: the last frame keeps coming, bit-identical
     LOG.clear()
@@ -498,9 +521,14 @@ def test_routine_takeoff_transition_landing():
     fo.state.update(baro_std=0.0)
     for a in range(6000, 600, -300):
         t += 0.25; run(fo, adv, t, alt=float(a), ra=float(max(a - 600, 0)), vs=-700.0, ias=120.0)
-    t += 0.25; run(fo, adv, t, on_ground=1.0, ra=0.0, alt=600.0, vs=0.0, ias=110.0, gs=110.0)
+    t += 0.25; run(fo, adv, t, on_ground=1.0, ra=0.0, alt=600.0, vs=0.0, ias=110.0, gs=110.0, hdg=266.0)
     for i in range(30):
         t += 0.25; run(fo, adv, t, ias=max(10.0, 110.0 - 10 * i), gs=max(10.0, 110.0 - 10 * i))
+    time.sleep(0.2)
+    cmds = [c for c, _ in fo.executed]
+    assert "lights landing off" not in cmds, cmds      # still on the runway (LIMF→EHAM 09.12: mission penalty)
+    for h in (290.0, 320.0, 356.0):                    # turning off the runway
+        t += 0.25; run(fo, adv, t, hdg=h, gs=12.0, ias=10.0)
     time.sleep(0.2)
     cmds = [c for c, _ in fo.executed]
     assert cmds[-2:] == ["lights landing off", "lights taxi on"], cmds
@@ -645,6 +673,57 @@ def test_glider_monitor_no_gear_up_no_go_around_vne():
     assert "OVERSPEED" in texts() and "РУД" not in texts(), texts()
 
 
+def test_helicopter_monitor_quiet_in_a_hover():
+    LOG.clear()
+    m, sent = _monitor("generic")
+    m.heli = lambda: True
+    m.a.vne, m.a.vne_per_1000 = 130, 2.0
+    base = dict(on_ground=0, ias=10.0, gs=0.0, vs=0.0, alt=100.0, ra=10.0, gear=1, retractable=0, flaps=0,
+                ap_alt=0.0, g=1.0, lights=0)
+    m.HELI_OFF = 0.0
+    m.step(dict(base, on_ground=1, ra=0.0))
+    for ra, vs in ((5.0, 100.0), (8.0, 700.0), (120.0, 800.0), (300.0, 900.0), (290.0, -400.0), (150.0, -400.0),
+                   (260.0, 700.0), (320.0, 800.0)):
+        m.step(dict(base, ra=ra, vs=vs, ias=45.0 if ra > 100 else 10.0))
+    t = texts()
+    assert "уход" not in t and "POSITIVE" not in t and "MINIMUMS" not in t and not sent, (t, sent)
+    m.step(dict(base, ra=900.0, alt=4000.0, ias=115.0))
+    assert "OVERSPEED" not in texts()
+    m.step(dict(base, ra=900.0, alt=4000.0, ias=123.0))      # 130 - 2 x 4 = 122
+    assert "VNE 122" in texts(), texts()
+    m.step(dict(base, ra=30.0, vs=-200.0))
+    m.td_time = None
+    m.step(dict(base, on_ground=1, ra=0.0))
+    m.td_time -= 2
+    m.step(dict(base, on_ground=1, ra=0.0))
+    assert "TOUCHDOWN" in texts(), texts()
+
+
+def test_hover_is_not_garbage_data():
+    """Cabri 11.12: a hover with IAS/GS/TAS 0 was taken for a loading screen - the callouts went silent, then «ПЕРЕНОС»."""
+    s = dict(on_ground=0.0, lat=36.4, lon=28.1, alt=55.0, ra=43.0, ias=0.0, gs=0.2, tas=0.0, category="Helicopter", nr_pct=100.0)
+    assert fo_daemon.sim_data_problem(s) is None
+    assert fo_daemon.sim_data_problem(dict(s, nr_pct=0.0)) and fo_daemon.sim_data_problem(dict(s, category="Airplane"))
+
+
+def test_helicopter_advisor_rotor_rpm_vrs_governor():
+    LOG.clear()
+    fo = FakeFO("generic"); adv = fo_daemon.Advisor(fo)
+    fo.cfg.nr_green = [515, 540]
+    st = dict(category="Helicopter", on_ground=0.0, alt=300.0, ra=280.0, ias=50.0, vs=0.0, nr=530.0, nr_pct=100.0, gov=1.0,
+              ap=0.0, ap_alt=0.0, stall=1.0, flaps=0.0, tat=5.0, in_cloud=1.0)
+    for i in range(8):
+        run(fo, adv, i * 0.25, **st)
+    run(fo, adv, 3.0, vs=-400.0)                   # forward speed: an ordinary descent
+    assert not [x for k, x in LOG if k == "warn"], texts()
+    run(fo, adv, 4.0, ias=15.0)
+    assert "ВИХРЕВОЕ" in texts(), texts()
+    run(fo, adv, 5.0, vs=0.0, nr=505.0)
+    assert "МАЛЫ ОБОРОТЫ" in texts(), texts()
+    run(fo, adv, 6.0, nr=530.0, gov=0.0)
+    assert "GOVERNOR" in texts(), texts()
+
+
 def test_cruise_mach_thrust_hint():
     LOG.clear()
     fo = FakeFO(); adv = fo_daemon.Advisor(fo)
@@ -692,6 +771,25 @@ def test_hdg_turn_and_lead_bug():
     assert lead(300, 120, 1) == (345, False) and lead(345, 120, 1) == (30, False) and lead(80, 120, 1) == (120, True)
 
 
+def test_once_definitions_are_reused():
+    """747 11.12: a new SimConnect definition on every `get` hit the sim's limit, then every read failed."""
+    import fo_core
+    class Dll:
+        added = cleared = 0
+        def SimConnect_AddToDataDefinition(self, *a): Dll.added += 1
+        def SimConnect_ClearDataDefinition(self, *a): Dll.cleared += 1
+    c = fo_core.SimClient.__new__(fo_core.SimClient)
+    import threading
+    c.lock, c.h, c.once_defs, c.connected, c.dll, c._next_id = threading.RLock(), None, {}, True, Dll(), 100
+    c._sent_id = lambda: 7
+    first = c._once_def("PLANE ALTITUDE", "feet", "f")
+    assert first == (101, 7)
+    assert all(c._once_def("Plane Altitude", "feet", "f") == (101, None) for _ in range(2000)) and Dll.added == 1
+    assert c._once_def("PLANE ALTITUDE", "meters", "f")[0] == 102
+    c._drop_once_def("PLANE ALTITUDE", "feet", "f")
+    assert Dll.cleared == 1 and c._once_def("PLANE ALTITUDE", "feet", "f")[0] == 103
+
+
 def test_ta_std_only_when_cleared_above():
     """EYPP 07.12: AP levelled at 5 000 (= TA), overshot a little and the routine set STD."""
     LOG.clear()
@@ -710,6 +808,27 @@ def test_ta_std_only_when_cleared_above():
         t += 0.25; run(fo, adv, t, alt=a, vs=3000.0)
     time.sleep(0.2)
     assert "baro std" in [c for c, _ in fo.executed], fo.executed
+
+
+def test_ta_std_when_cleared_after_levelling_above_ta():
+    """EHAM 09.12: levelled at 5 000 (= TA) slightly above it, ALT SEL raised to FL330 without dipping below TA,
+    climbed to FL320 still on QNH."""
+    LOG.clear()
+    fo = FakeFO(); adv = fo_daemon.Advisor(fo)
+    fo.cfg.routine = True
+    st = dict(on_ground=0.0, alt=4500.0, ra=4400.0, ias=240.0, gs=240.0, vs=1500.0, yd=1.0, l_strobe=1.0, l_nav=1.0,
+              baro_std=0.0, baro=1018.0, qnh=1018.0, ap=1.0, ap_alt=5000.0, flaps=0.0)
+    t = 0.0
+    run(fo, adv, t, **st)
+    for a in (4800.0, 5013.0, 5028.0):
+        t += 0.25; run(fo, adv, t, alt=a, vs=200.0)
+    time.sleep(0.1)
+    assert "baro std" not in [c for c, _ in fo.executed], fo.executed
+    fo.state.update(ap_alt=33000.0)
+    for a in (5100.0, 5800.0, 6500.0):
+        t += 0.25; run(fo, adv, t, alt=a, vs=4000.0)
+    time.sleep(0.2)
+    assert [c for c, _ in fo.executed].count("baro std") == 1, fo.executed
 
 
 def test_reposition_checklist_nav_after_skip():

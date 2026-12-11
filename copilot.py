@@ -167,6 +167,10 @@ class Copilot:
         the sim's ENGINE TYPE as well)."""
         return getattr(self.a, "engine", "") == "none"
 
+    def heli(self):
+        """Helicopter: its own callouts (heli_step). The window overrides this with the sim's CATEGORY."""
+        return False
+
     def act(self, event, text, ru):
         if self.a.auto:
             self.sim.send(event)
@@ -229,6 +233,57 @@ class Copilot:
         """True / False, or None when the aircraft does not report its landing light switch."""
         return bool(d["lights"])
 
+    def touchdown_report(self, d, now):
+        """After the G peak settles."""
+        if self.td_time is not None and not getattr(self, "td_announced", True):
+            self.td_maxg = max(self.td_maxg, d["g"])
+            if now - self.td_time > 1.5:
+                self.td_announced = True
+                f = self.td_fpm
+                rating, ru = (("butter", "масло") if f < 120 else
+                              ("smooth", "мягко") if f < 240 else
+                              ("firm", "жёстковато") if f < 400 else
+                              ("hard landing", "жёстко") if f < 600 else
+                              ("very hard landing", "очень жёстко"))
+                self.say(f"touchdown, {int(round(f))} feet per minute, {rating}",
+                         f"касание {int(round(f))} ft/min, {self.td_maxg:.2f} G — {ru}")
+
+    HELI_OFF = 2.0      # s off the ground before it counts as a liftoff (light on the skids it hops)
+
+    def heli_step(self, d, p, now):
+        """Helicopter: no V1 / rotate, no gear / flaps / go-around / minimums - a hover goes up and down all the time.
+        Left: liftoff, touchdown report, height callouts in a descent, VNE (it drops with altitude)."""
+        a = self.a
+        if d["on_ground"]:
+            self.off_at = None
+            if not p["on_ground"] and self.airborne:
+                self.airborne = False
+                self.td_time, self.td_announced = now, False
+                self.td_fpm = self.sim.touchdown_fpm() or abs(p["vs"])
+                self.td_maxg = d["g"]
+            self.touchdown_report(d, now)
+            return
+        if not self.airborne:
+            if getattr(self, "off_at", None) is None:
+                self.off_at = now
+            elif now - self.off_at >= self.HELI_OFF:
+                self.airborne = True
+                log("Отрыв")
+        ra, vs, ias = d["ra"], d["vs"], d["ias"]
+        if vs < -150:
+            for h, txt in self.ra_calls:
+                if h <= 500 and "minimums" not in txt and self.ra_armed[h] and self.crossed_down(p["ra"], ra, h):
+                    self.ra_armed[h] = False
+                    self.say(txt, f"{h} ft", urgent=h <= 100)
+        for h, _ in self.ra_calls:
+            if not self.ra_armed[h] and ra > h + max(20, h * 0.2):
+                self.ra_armed[h] = True
+        vne = getattr(a, "vne", 0)
+        if vne:
+            vne -= getattr(a, "vne_per_1000", 0) * max(d["alt"], 0) / 1000.0
+            if ias > vne or (ias > p["ias"] and ias > vne - 5):
+                self.warn("vne", "overspeed", f"IAS {ias:.0f} — VNE {vne:.0f}, ручку плавно на себя", every=4)
+
     # -- main step
     def step(self, d):
         p = self.prev
@@ -254,6 +309,10 @@ class Copilot:
             self.to_called = {80, a.v1, a.vr} if d["on_ground"] and d["ias"] >= 30 else set()
             for h, _ in self.ra_calls:
                 self.ra_armed[h] = d["ra"] > h
+            return
+
+        if self.heli():
+            self.heli_step(d, p, now)
             return
 
         # ---------- liftoff / touchdown transitions
@@ -284,19 +343,7 @@ class Copilot:
             self.td_maxg = d["g"]
             self.td_announced = False
 
-        # ---------- touchdown report (after G peak settles)
-        if self.td_time is not None and not getattr(self, "td_announced", True):
-            self.td_maxg = max(self.td_maxg, d["g"])
-            if now - self.td_time > 1.5:
-                self.td_announced = True
-                f = self.td_fpm
-                rating, ru = (("butter", "масло") if f < 120 else
-                              ("smooth", "мягко") if f < 240 else
-                              ("firm", "жёстковато") if f < 400 else
-                              ("hard landing", "жёстко") if f < 600 else
-                              ("very hard landing", "очень жёстко"))
-                self.say(f"touchdown, {int(round(f))} feet per minute, {rating}",
-                         f"касание {int(round(f))} ft/min, {self.td_maxg:.2f} G — {ru}")
+        self.touchdown_report(d, now)
 
         # ---------- ground: takeoff roll & rollout
         if d["on_ground"]:

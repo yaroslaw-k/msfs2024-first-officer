@@ -40,7 +40,8 @@ aircraft/
   `autothrottle` — the type holds the MCP speed itself (737): the below-FL100 warning is quiet while the AP speed target is within
   the limit, and names the MCP speed instead of "throttles back"; `alt_event` — input event of the MCP altitude window (737
   `FCC_ALTITUDE_SEL`: there the K-event `AP_ALT_VAR_SET_ENGLISH` moves only the simvar, the MCP keeps the old value and the AP
-  levels there — KSFO 09.12); `ice`, `seatbelts` — anti-ice / seat belt sign as panel switches, same format as `lights`
+  levels there — KSFO 09.12); `nr_green` / `vne_per_1000` — helicopter rotor green arc and VNE drop; `alt_slot` 3 — the MCP altitude window is `AUTOPILOT ALTITUDE LOCK VAR:3` (747): `alt` writes it and ALT SEL
+  is read from it; `ice`, `seatbelts` — anti-ice / seat belt sign as panel switches, same format as `lights`
   (`ice`: `eng`/`wing`/`ws`); `takeoff_flaps` — detents a takeoff is allowed with (labels) → «TAKEOFF CONFIG» in the window;
   `v1 vr v2 vt vref` — default values.
 - A broken `profile.json` (bad JSON, unknown field) is skipped with `[warn] Профиль пропущен: …` at the window start — the other
