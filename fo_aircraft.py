@@ -52,6 +52,10 @@ BASE = dict(
                             # K-event AP_ALT_VAR_SET_ENGLISH is enough (on the 737 it moves only the simvar)
     alt_slot=0,             # altitude slot of the MCP window: 3 = AUTOPILOT ALTITUDE LOCK VAR:3 (747: the window and the
                             # K-event use slot 1, the panel slot 3) - then ALT SEL is read from and written to it
+    fcu_steps=False,        # the AP panel ignores the *_VAR_SET events and only its knobs turn (A320neo V2): HDG / ALT / SPD are
+                            # clicked with *_INC / *_DEC, reading the window back after every click
+    alt_knob=False,         # only ALT SEL is clicked like that (C208 G1000 11.12: AP_ALT_VAR_SET_ENGLISH adds 1 000 whatever
+                            # the value, AP_ALT_VAR_INC/DEC = ±100); HDG / CRS take the SET events
     ice={},                 # anti-ice that are cockpit switches: {"eng": {"on": [["EVENT", v], ...], "off": [...]},
                             # "wing": {...}, "ws": {...}} ({} = K-events, checked by the simvars)
     seatbelts={},           # {"on": [["EVENT", v]], "off": [...]} ({} = the K-event toggle)
@@ -130,7 +134,7 @@ def flap_label(cfg, idx):
 
 def flap_index(cfg, word, n_positions):
     """'up' / '0' / a detent name ('15') / an index ('2') / 'full' -> FLAPS HANDLE INDEX, or None."""
-    labels = [str(x) for x in (getattr(cfg, "flap_labels", None) or [])]
+    labels = [str(x).lower() for x in (getattr(cfg, "flap_labels", None) or [])]
     w = word.lower()
     if w in ("up", "0"):
         return 0

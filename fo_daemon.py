@@ -1426,14 +1426,60 @@ class FirstOfficer:
                     with self.cmd_lock:
                         if self.chase_id != cid:
                             return
-                        self.send("HEADING_BUG_SET", round(bug))
+                        if getattr(self.cfg, "fcu_steps", False):
+                            self.click_to("HEADING_BUG_SET", "hdg_bug", round(bug), 0.5)
+                        else:
+                            self.send("HEADING_BUG_SET", round(bug))
                     last, sent_at = round(bug), time.time()
                 if done:
                     return
 
         threading.Thread(target=run, daemon=True, name="hdg-chase").start()
 
+    # SET event -> (click up, click down) for a panel that only takes knob clicks (profile fcu_steps)
+    KNOB_EVENTS = {"HEADING_BUG_SET": ("HEADING_BUG_INC", "HEADING_BUG_DEC"),
+                   "AP_ALT_VAR_SET_ENGLISH": ("AP_ALT_VAR_INC", "AP_ALT_VAR_DEC"),
+                   "AP_SPD_VAR_SET": ("AP_SPD_VAR_INC", "AP_SPD_VAR_DEC")}
+    KNOB_SLOW = 0.4
+
+    def click_to(self, event, key, target, tol, timeout=25.0):
+        """Turn an AP panel knob to `target` click by click, reading the value back (the sim speeds up fast clicks:
+        A320 11.12, 5 clicks in a burst moved the bug 9 degrees). None = on target, else why it stopped."""
+        up, down = self.KNOB_EVENTS[event]
+        hdg = key == "hdg_bug"
+
+        def left():
+            d = target - self.g(key)
+            return (d + 180) % 360 - 180 if hdg else d
+        t0, best, worse = time.time(), None, 0
+        while time.time() - t0 < timeout:
+            d = left()
+            if abs(d) <= tol:
+                return None
+            if best is not None and abs(d) >= best:
+                worse += 1
+                if worse >= 3:          # the step is coarser than what is left (ALT knob on 1000)
+                    return "шаг ручки крупнее остатка"
+            else:
+                best, worse = abs(d), 0
+            if worse or (key != "ap_alt" and abs(d) <= 12):
+                time.sleep(self.KNOB_SLOW)      # near the target: a slow click is one unit, a fast one jumps
+            was = self.g(key)
+            err = self.send(up if d > 0 else down)
+            if err:
+                return f"сим не принял ({err})"
+            if not self.wait_for(lambda s: s[key] != was, 1.2):
+                return "ручка не крутится"
+        return "не успел докрутить"
+
     def set_value(self, label, event, value, key, target, tol, shown):
+        if event in self.KNOB_EVENTS and (getattr(self.cfg, "fcu_steps", False) or
+                                          (event == "AP_ALT_VAR_SET_ENGLISH" and getattr(self.cfg, "alt_knob", False))):
+            # whole units only: half a degree / knot of tolerance, 10 ft for the altitude
+            why = self.click_to(event, key, value, 10 if key == "ap_alt" else 0.5)
+            if why is None:
+                return f"✓ {label} {shown} (ручкой)"
+            return f"? {label}: {why}, сейчас {fnum(self.g(key))} (ждал {shown})"
         err = self.send(event, value)
         if err:
             return f"✗ {label}: симулятор не принял {event} ({err})"
@@ -1553,7 +1599,7 @@ class FirstOfficer:
                                             "ws": "Обогрев стекла"}[kind], sw[kind], want, *ks))
                 continue
             if w in ("eng", "engine", "engines"):
-                for n in (1, 2):
+                for n in range(1, min(int(self.g("n_eng", 2)) or 2, 2) + 1):  # C208 11.12: single engine, no ENG2
                     out.append(self.set_bool(f"Обогрев двигателя {n}", f"ai_eng{n}", want, [(f"ANTI_ICE_SET_ENG{n}", int(want))],
                                              f"ANTI_ICE_TOGGLE_ENG{n}"))
             elif w in ("wing", "wings", "крыло", "struct"):

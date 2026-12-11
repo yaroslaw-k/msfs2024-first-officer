@@ -145,7 +145,7 @@ The captain's own phrases and how to read them — in `CAPTAIN.md`.
 
 ## Aircraft types and learning a new one
 
-Type profiles live in `aircraft/<id>/`. Mastered: **CJ4**. Being learned: **737 MAX 8 BBJ**, **747-8i** (one flight), **Cabri G2** helicopter (one flight), **H125** helicopter (one flight), **Cessna 172SP G1000**,
+Type profiles live in `aircraft/<id>/`. Mastered: **CJ4**. Being learned: **737 MAX 8 BBJ**, **747-8i** (one flight), **Cabri G2** helicopter (one flight), **H125** helicopter (one flight), **A320neo V2** (ground check only), **Cessna 172SP G1000**, **Cessna 208B Grand Caravan** (ground check only),
 **DG LS8-18 glider** (what is verified — in their `AIRCRAFT.md`). The window picks the profile by itself from the
 aircraft title in the sim (TOOLS.md, "Aircraft types").
 

@@ -182,6 +182,15 @@ Tests: `tests/test_advisor.py` 55, `tests/test_voice.py` 6. Verified live in Fre
 45. ✅ A hover with zero speed was taken for a loading screen: warnings paused for 9 s, then a false «ПЕРЕНОС»
     (test `test_hover_is_not_garbage_data`). After the fix the speed fell to 2 kt in the air without a false alarm.
 
+46. ✅ Profile `aircraft/a320neo/` and field `fcu_steps`: an AP panel that ignores `*_VAR_SET` is turned click by click with read-back
+    (`click_to`, test `test_fcu_steps_clicks_the_knob`; live on the ground: bug, alt, spd). Open: ALT only in 1 000 ft, slow (~10 s for 30 kt),
+    `spoilers arm` trusts a simvar that is stuck at 1 on this type.
+
+47. ✅ Profile `aircraft/c208/` (Grand Caravan, ground check 11.12) and field `alt_knob`: on its G1000 `AP_ALT_VAR_SET_ENGLISH`
+    adds 1 000 ft whatever the value, so only ALT SEL is clicked with read-back (test `test_alt_knob_clicks_only_the_altitude`,
+    live: PFD 3000). Also fixed: flap labels compared case-sensitively (`flaps to`/`flaps land` failed); `ice eng` tried
+    engine 2 on a single. Open: the same ALT SEL quirk is probably on the C172 G1000 — not checked.
+
 ## Found 2026-12-11 (747 free flight at URSS)
 
 - **«GO AROUND» raises the gear on an approach**: +500 ft/min and 100 ft above the lowest point is enough, so a pitch wobble on final at

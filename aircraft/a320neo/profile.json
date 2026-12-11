@@ -1,0 +1,247 @@
+{
+ "name": "Airbus A320neo V2",
+ "short": "A320neo",
+ "match": [
+  "a320neo",
+  "a20n"
+ ],
+ "engine": "jet",
+ "flap_labels": [
+  "UP",
+  "1",
+  "2",
+  "3",
+  "FULL"
+ ],
+ "vle": 250,
+ "vfe": [
+  215,
+  200,
+  185,
+  177
+ ],
+ "vne_per_1000": 0.0,
+ "nr_green": [],
+ "clean_min": 0,
+ "fuel_low": 0,
+ "mach_changeover": 0.0,
+ "changeover_alt": 0,
+ "climb_n1_min": 0,
+ "climb_hint": "",
+ "level_off_hint": "",
+ "cruise_n1_hints": false,
+ "auto_flaps": false,
+ "fmc_event": "",
+ "fmc_keys": {},
+ "fmc_chars": {},
+ "buttons": {
+  "ap1": "AIRLINER_FCU_SEL_AP1",
+  "ap2": "AIRLINER_FCU_SEL_AP2",
+  "athr": "AIRLINER_FCU_SEL_ATHR",
+  "loc": "AIRLINER_FCU_SEL_LOC",
+  "appr": "AIRLINER_FCU_SEL_APPR",
+  "nose_to": [
+   "AIRLINER_LT_TAXI",
+   0
+  ],
+  "belts_auto": [
+   "AIRLINER_LT_SIGN_SEATBELTS",
+   1
+  ],
+  "strobe_auto": [
+   "AIRLINER_LT_STROBE",
+   1
+  ]
+ },
+ "lights": {
+  "landing": {
+   "on": [
+    [
+     "AIRLINER_LT_LDG_L",
+     0
+    ],
+    [
+     "AIRLINER_LT_LDG_R",
+     0
+    ]
+   ],
+   "off": [
+    [
+     "AIRLINER_LT_LDG_L",
+     2
+    ],
+    [
+     "AIRLINER_LT_LDG_R",
+     2
+    ]
+   ]
+  },
+  "taxi": {
+   "on": [
+    [
+     "AIRLINER_LT_TAXI",
+     1
+    ]
+   ],
+   "off": [
+    [
+     "AIRLINER_LT_TAXI",
+     2
+    ]
+   ]
+  },
+  "turnoff": {
+   "on": [
+    [
+     "INSTRUMENT_LT_RWYTURN_IE_ID",
+     1
+    ]
+   ],
+   "off": [
+    [
+     "INSTRUMENT_LT_RWYTURN_IE_ID",
+     0
+    ]
+   ]
+  },
+  "strobe": {
+   "on": [
+    [
+     "AIRLINER_LT_STROBE",
+     0
+    ]
+   ],
+   "off": [
+    [
+     "AIRLINER_LT_STROBE",
+     2
+    ]
+   ]
+  },
+  "nav": {
+   "on": [
+    [
+     "AIRLINER_LT_NAVLOGO",
+     0
+    ]
+   ],
+   "off": [
+    [
+     "AIRLINER_LT_NAVLOGO",
+     2
+    ]
+   ]
+  },
+  "beacon": {
+   "on": [
+    [
+     "INSTRUMENT_LT_BEACON_IE_ID",
+     1
+    ]
+   ],
+   "off": [
+    [
+     "INSTRUMENT_LT_BEACON_IE_ID",
+     0
+    ]
+   ]
+  }
+ },
+ "views": {
+  "home": [
+   2,
+   10,
+   "captain's seat: runway, PFD, ND, left FCU"
+  ],
+  "pfd": [
+   2,
+   10,
+   "PFD, ND, ISIS, upper ECAM"
+  ],
+  "fo": [
+   2,
+   11,
+   "right seat: ND, PFD, gear lever"
+  ],
+  "mcp": [
+   2,
+   0,
+   "whole FCU from the centre (windows unlit at this angle)"
+  ],
+  "fcu_l": [
+   2,
+   6,
+   "FCU SPD/HDG/ALT windows, EFIS left, speed placard"
+  ],
+  "fcu_r": [
+   2,
+   7,
+   "FCU HDG/ALT/VS windows, autobrake, EFIS right"
+  ],
+  "cdu": [
+   2,
+   12,
+   "left MCDU"
+  ],
+  "cdu_r": [
+   2,
+   13,
+   "right MCDU"
+  ],
+  "ecam": [
+   2,
+   3,
+   "both ECAM, gear lever, MCDUs"
+  ],
+  "pedestal": [
+   2,
+   1,
+   "throttles, speedbrake, flaps, parking brake, transponder"
+  ],
+  "radio": [
+   2,
+   2,
+   "RMP 1/2, MCDUs, throttles"
+  ],
+  "overhead": [
+   2,
+   15,
+   "overhead: lights and anti-ice at the bottom"
+  ],
+  "overhead_up": [
+   2,
+   16,
+   "overhead upper: fire, hyd, fuel, elec"
+  ],
+  "efb": [
+   2,
+   4,
+   "captain's tablet"
+  ]
+ },
+ "autothrottle": false,
+ "alt_event": "",
+ "alt_slot": 0,
+ "ice": {},
+ "seatbelts": {
+  "on": [
+   [
+    "AIRLINER_LT_SIGN_SEATBELTS",
+    0
+   ]
+  ],
+  "off": [
+   [
+    "AIRLINER_LT_SIGN_SEATBELTS",
+    2
+   ]
+  ]
+ },
+ "takeoff_flaps": [],
+ "v1": 0,
+ "vr": 0,
+ "v2": 0,
+ "vt": 0,
+ "vref": 0,
+ "fcu_steps": true
+}

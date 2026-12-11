@@ -1,0 +1,115 @@
+{
+ "name": "Cessna 208B Grand Caravan",
+ "short": "C208",
+ "match": [
+  "c208",
+  "caravan"
+ ],
+ "engine": "turboprop",
+ "flap_labels": [
+  "UP",
+  "TO",
+  "LAND"
+ ],
+ "vle": 0,
+ "vfe": [
+  150,
+  125
+ ],
+ "vne_per_1000": 0.0,
+ "nr_green": [],
+ "clean_min": 0,
+ "fuel_low": 0,
+ "mach_changeover": 0.0,
+ "changeover_alt": 0,
+ "climb_n1_min": 0,
+ "climb_hint": "",
+ "level_off_hint": "",
+ "cruise_n1_hints": false,
+ "auto_flaps": false,
+ "fmc_event": "",
+ "fmc_keys": {},
+ "fmc_chars": {},
+ "buttons": {},
+ "lights": {},
+ "views": {
+  "home": [
+   1,
+   1,
+   "forward: runway, PFD, MFD, AP panel above MFD (≈ pilot's view)"
+  ],
+  "low": [
+   1,
+   2,
+   "forward low over the nose (landing view)"
+  ],
+  "right": [
+   1,
+   4,
+   "right seat forward, copilot PFD"
+  ],
+  "pfd": [
+   2,
+   0,
+   "left PFD close-up; light/pitot/anti-ice switch panel on the left"
+  ],
+  "switches": [
+   2,
+   0,
+   "same as pfd: LIGHTS (LDG L/R, TAXI, STROBE, NAV, BCN), SEAT BELT, PITOT HEAT, anti-ice"
+  ],
+  "mfd": [
+   2,
+   1,
+   "MFD (engine TRQ/ITT/NG/oil/fuel), audio panel; AP panel (HDG CRS1 ALT SEL VS FLC…) above"
+  ],
+  "mcp": [
+   2,
+   1,
+   "same as mfd: AP panel above the MFD"
+  ],
+  "radio": [
+   2,
+   1,
+   "same as mfd: audio panel, COM/NAV knobs on the bezels"
+  ],
+  "electrical": [
+   2,
+   2,
+   "left sidewall: battery, generator, starter, ignition, fuel boost (do not touch)"
+  ],
+  "breakers": [
+   2,
+   3,
+   "circuit breakers, standby ASI, parking brake, dimming knobs"
+  ],
+  "pedestal": [
+   2,
+   4,
+   "standby instruments, torque gauge, power/prop/condition levers top"
+  ],
+  "throttle": [
+   2,
+   5,
+   "power, prop, fuel condition levers, flap lever, elevator trim wheel"
+  ],
+  "trim": [
+   2,
+   6,
+   "rudder/aileron trim, fuel/oil shutoff"
+  ]
+ },
+ "autothrottle": false,
+ "alt_event": "",
+ "alt_slot": 0,
+ "ice": {},
+ "seatbelts": {},
+ "takeoff_flaps": [],
+ "v1": 0,
+ "vr": 0,
+ "v2": 0,
+ "vt": 0,
+ "vref": 0,
+ "vne": 175,
+ "alt_knob": true
+}

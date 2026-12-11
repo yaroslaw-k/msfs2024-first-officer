@@ -86,3 +86,8 @@ Mastered: 6 flights 06–08.12.2026 (lessons — in `FIRST_OFFICER.md`, "Crew le
 - `fmc dep` on the CJ4 after an approach is loaded shows **ACT <ICAO> ARRIVAL** (STAR, APPROACHES, TRANS). A loaded
   ILS sets the frequency in NAV1 by itself (DABB 08.12: ILS 18 = 109.70, CRS 184 — I found out via `get "NAV ACTIVE FREQUENCY:1" mhz`).
   `nav vor` (TOGGLE_GPS_DRIVES_NAV1) on the CJ4 does not switch the source; `apr` with LOC/GS captured was tracking anyway.
+## Camera views seen 2026-12-11 (`fo look`, not in `views` yet)
+
+2:0 — whole panel, forward; 2:1 — PFD/MFD + both FMCs + ice panel; 2:2 — both FMCs close up, exterior light buttons, engine RUN/STOP.
+FMC screen crop: `look 2:2 960 140 440 310`. The captain's own view 1:1 cannot be restored: the camera stays at the last view.
+DEP/ARR for the destination: `fmc dep` → `fmc l6` (index) → `fmc r2`.

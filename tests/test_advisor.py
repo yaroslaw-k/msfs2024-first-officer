@@ -322,6 +322,62 @@ def test_alt_slot_profile():
     assert fo.client.alias == {}
 
 
+def test_fcu_steps_clicks_the_knob():
+    # A320neo V2 11.12: *_VAR_SET is ignored, only single knob clicks move the FCU windows
+    import threading
+    fo = make_fo(dict(BASE, ap_alt=11000.0, hdg_bug=352.0, ap_spd=100.0, ap_in_mach=0.0, on_ground=1.0))
+    fo.cfg = fo_daemon.make_cfg("a320neo")
+    assert fo.cfg.fcu_steps
+    sent, st = [], fo.client.state
+    step = {"HEADING_BUG": ("hdg_bug", 1), "AP_ALT_VAR": ("ap_alt", 1000), "AP_SPD_VAR": ("ap_spd", 1)}
+
+    def send(name, value=0):
+        sent.append(name)
+        stem, _, way = name.rpartition("_")
+        if stem in step and way in ("INC", "DEC"):
+            key, n = step[stem]
+            st[key] += n if way == "INC" else -n
+            if key == "hdg_bug":
+                st[key] %= 360
+    fo.send, fo.chase_id, fo.KNOB_SLOW = send, 0, 0
+    fo.wait_for = lambda pred, t=1.0: pred(st)
+    fo.cmd_lock, fo.fresh, fo.detect_aircraft = threading.Lock(), (lambda: True), (lambda: None)
+    res = fo.execute("bug 4")
+    assert res.startswith("✓") and st["hdg_bug"] == 4 and sent == ["HEADING_BUG_INC"] * 12, (res, sent)
+    assert fo.execute("alt 8000").startswith("✓") and st["ap_alt"] == 8000
+    assert fo.execute("spd 95").startswith("✓") and st["ap_spd"] == 95
+    sent.clear()
+    res = fo.execute("alt 8400")                        # the knob is on 1000: stop, do not hunt, say so
+    assert res.startswith("?") and len(sent) < 6 and st["ap_alt"] in (8000, 9000), (res, sent)
+    assert "AP_ALT_VAR_SET_ENGLISH" not in sent
+    fo.send = lambda name, value=0: sent.append(name)   # dead knob: one click, then give up
+    sent.clear()
+    assert fo.execute("bug 90").startswith("?") and len(sent) == 1, sent
+
+
+def test_alt_knob_clicks_only_the_altitude():
+    # C208 G1000 11.12: AP_ALT_VAR_SET_ENGLISH adds 1 000 whatever the value; INC/DEC = ±100; HDG takes SET
+    import threading
+    fo = make_fo(dict(BASE, ap_alt=700.0, hdg_bug=178.0, on_ground=1.0))
+    fo.cfg = fo_daemon.make_cfg("c208")
+    assert fo.cfg.alt_knob and not fo.cfg.fcu_steps
+    sent, st = [], fo.client.state
+
+    def send(name, value=0):
+        sent.append(name)
+        if name in ("AP_ALT_VAR_INC", "AP_ALT_VAR_DEC"):
+            st["ap_alt"] += 100 if name.endswith("INC") else -100
+        elif name == "HEADING_BUG_SET":
+            st["hdg_bug"] = float(value)
+    fo.send, fo.chase_id, fo.KNOB_SLOW = send, 0, 0
+    fo.wait_for = lambda pred, t=1.0: pred(st)
+    fo.cmd_lock, fo.fresh, fo.detect_aircraft = threading.Lock(), (lambda: True), (lambda: None)
+    res = fo.execute("alt 3000")
+    assert res.startswith("✓") and st["ap_alt"] == 3000 and sent == ["AP_ALT_VAR_INC"] * 23, (res, sent)
+    sent.clear()
+    assert fo.execute("bug 230").startswith("✓") and sent == ["HEADING_BUG_SET"], sent
+
+
 def test_frozen_data_pause_then_quiet_resume():
     # sim paused / crashed to the menu in flight: the last frame keeps coming, bit-identical
     LOG.clear()
