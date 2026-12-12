@@ -1,0 +1,72 @@
+{
+ "name": "Archer Midnight (eVTOL)",
+ "short": "MIDNIGHT",
+ "match": [
+  "midnight"
+ ],
+ "engine": "",
+ "flap_labels": [],
+ "vle": 0,
+ "vfe": [],
+ "vne_per_1000": 0.0,
+ "nr_green": [],
+ "clean_min": 0,
+ "fuel_low": 0,
+ "mach_changeover": 0.0,
+ "changeover_alt": 0,
+ "climb_n1_min": 0,
+ "climb_hint": "",
+ "level_off_hint": "",
+ "cruise_n1_hints": false,
+ "auto_flaps": false,
+ "vtol": true,
+ "fmc_event": "",
+ "fmc_keys": {},
+ "fmc_chars": {},
+ "buttons": {},
+ "lights": {},
+ "views": {
+  "home": [
+   1,
+   1,
+   "forward, pilot's default view"
+  ],
+  "pfd": [
+   2,
+   0,
+   "left Garmin PFD (G3000), CAS messages"
+  ],
+  "mfd": [
+   2,
+   1,
+   "right Garmin MFD"
+  ],
+  "mcp": [
+   2,
+   2,
+   "AP panel (HDG/NAV/AP/FD/LVL/FLC/VNV/VS/ALT, ALT SEL), touch controller, BARO/PFD knobs, pedals"
+  ],
+  "left": [
+   2,
+   3,
+   "left window, sidestick, left console switches"
+  ],
+  "right": [
+   2,
+   4,
+   "right side, right console (power-lift lever?)"
+  ]
+ },
+ "autothrottle": false,
+ "alt_event": "",
+ "alt_slot": 0,
+ "ice": {},
+ "seatbelts": {},
+ "takeoff_flaps": [],
+ "v1": 0,
+ "vr": 0,
+ "v2": 0,
+ "vt": 0,
+ "vref": 0,
+ "vne": 147
+}

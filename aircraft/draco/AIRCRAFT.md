@@ -33,7 +33,11 @@ engine running. **Everything without a ✓ mark is not verified in the sim.**
 - ✓ PFD speed tape: green to ~127 kt, **yellow (caution) from ~127 kt** up to the red at 178 — Vno ≈ 127 (from the tape, approx.).
 - ✓ Cruise 5 000 ft, OAT 0 °C, prop 1 760: lever 60 % → TRQ 46 % → 131 kt (yellow); **lever 55 % → TRQ 39 % → 125 kt**, 293 pph.
 - ✓ Limits from the sim: `AIRSPEED BARBER POLE` 178 kt (→ `vne`); fuel capacity 141 gal ≈ 945 lb (Jet A 6.7 lb/gal).
-  VFE per flap position — still unknown. ✓ Flaps 11 at 95 kt: `FLAP SPEED EXCEEDED` stayed 0 → VFE(11) ≥ 95.
+  VFE per flap position — still unknown. Flaps 11 at 95 kt: `FLAP SPEED EXCEEDED` stayed 0 (12.12 morning) — **misleading:**
+  12.12 KDMN mission, flaps 11 at 92–94 kt → mission penalty 7 s later; the flag read 0 at 70 kt, i.e. after it had cleared.
+  Mission result: **4 × "Flaps extended max speed"** in that flight. Flap moves seen: 11 at ≤ 84 kt
+  (captain, search), 22 at ~64 kt (captain), 44 at ~30 kt on the road takeoff, 11 at 92–94 kt and 22 at 70 kt (me). The Draco is a PZL-104 Wilga derivative; the Wilga's flap limit is ~73 kt (135 km/h) — not verified.
+  **Extend any flap only below 70 kt** until VFE is known; read the flag *while* fast, not after slowing.
   The speed tape seems to show a white bar up to ~75 kt (full flaps?) — not readable at that crop, not verified.
   Method for next time: slow in ALT HOLD, extend one step, read `FLAP SPEED EXCEEDED` (the sim's own flag).
 - AP: engages on the ground and in the air in ROL/PIT ✓; `AP_HDG_HOLD_ON`, `AP_VS_ON` + `AP_VS_VAR_SET_ENGLISH`,

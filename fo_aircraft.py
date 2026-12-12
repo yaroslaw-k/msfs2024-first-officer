@@ -23,6 +23,9 @@ BASE = dict(
     vfe=[],                 # flap limit per detent 1..n, kt ([] = unknown: no flap speed warning)
     vne=0,                  # never exceed / Vmo, kt IAS (0 = unknown: no overspeed warning)
     vne_per_1000=0.0,       # helicopter: VNE drops by this many kt per 1 000 ft (placard)
+    vtol=False,             # hovers like a helicopter but is not one (eVTOL, Midnight 12.12): a hover without speed is
+                            # real data, callouts by the helicopter rules (no go-around / minimums), no "check trim"
+                            # after an AP disconnect (fly-by-wire: the elevator trim simvar sits at -100 %)
     nr_green=[],            # helicopter: rotor RPM green arc [low, high] -> LOW / HIGH ROTOR RPM ([] = 97..104 % of normal)
     clean_min=0,            # low speed warning on a clean wing, kt (0 = off)
     fuel_low=0,             # low fuel warning, lb (0 = off)

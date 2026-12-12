@@ -778,6 +778,31 @@ def test_hover_is_not_garbage_data():
     assert fo_daemon.sim_data_problem(dict(s, nr_pct=0.0)) and fo_daemon.sim_data_problem(dict(s, category="Airplane"))
 
 
+
+def test_vtol_hover_and_callouts():
+    """Midnight eVTOL 12.12: a hover was «данные невалидны», then a false «ПЕРЕНОС»; a level-off and climb at
+    1 000 ft was «GO AROUND». With the profile's vtol the window flies it by the helicopter rules."""
+    s = dict(on_ground=0.0, lat=31.3, lon=-89.8, alt=260.0, ra=8.0, ias=0.0, gs=0.0, tas=0.0, category="Airplane")
+    assert fo_daemon.sim_data_problem(s) and fo_daemon.sim_data_problem(s, hover_ok=True) is None
+    LOG.clear()
+    m, sent = _monitor("generic")
+    m.a.vtol = True
+    base = dict(on_ground=0, ias=85.0, gs=85.0, vs=0.0, alt=1300.0, ra=1100.0, gear=1, retractable=0, flaps=0,
+                ap_alt=0.0, g=1.0, lights=0)
+    m.HELI_OFF = 0.0
+    m.step(dict(base, on_ground=1, ra=0.0, ias=0.0))
+    for ra, vs in ((5.0, 300.0), (400.0, 900.0), (1100.0, 500.0), (1000.0, -400.0), (950.0, -400.0),
+                   (1000.0, 700.0), (1150.0, 700.0)):
+        m.step(dict(base, ra=ra, vs=vs))
+    t = texts()
+    assert "уход" not in t and "POSITIVE" not in t and not sent, (t, sent)
+    m.step(dict(base, ra=30.0, vs=-200.0, ias=5.0))
+    m.td_time = None
+    m.step(dict(base, on_ground=1, ra=0.0, ias=0.0))
+    m.td_time -= 2
+    m.step(dict(base, on_ground=1, ra=0.0, ias=0.0))
+    assert "TOUCHDOWN" in texts(), texts()
+
 def test_helicopter_advisor_rotor_rpm_vrs_governor():
     LOG.clear()
     fo = FakeFO("generic"); adv = fo_daemon.Advisor(fo)

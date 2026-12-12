@@ -171,6 +171,10 @@ class Copilot:
         """Helicopter: its own callouts (heli_step). The window overrides this with the sim's CATEGORY."""
         return False
 
+    def vtol(self):
+        """An airplane that hovers (profile vtol: the Midnight eVTOL) - flown by the helicopter rules here."""
+        return bool(getattr(self.a, "vtol", False))
+
     def act(self, event, text, ru):
         if self.a.auto:
             self.sim.send(event)
@@ -311,7 +315,7 @@ class Copilot:
                 self.ra_armed[h] = d["ra"] > h
             return
 
-        if self.heli():
+        if self.heli() or self.vtol():
             self.heli_step(d, p, now)
             return
 

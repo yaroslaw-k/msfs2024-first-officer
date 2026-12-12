@@ -597,7 +597,7 @@ def dist_nm(lat1, lon1, lat2, lon2):
     return 3440.065 * 2 * math.asin(min(1.0, math.sqrt(a)))
 
 
-def sim_data_problem(s):
+def sim_data_problem(s, hover_ok=False):
     """Why the sim state is garbage (loading screen, menu, flight reload), or None if it looks real.
     Seen 2026-12-06 while a mission loaded: position 0/90, ALT -497 574, 'airborne' with IAS/GS 0,
     GS 205 on the ground, IAS 338 at 868 ft with N1 29%."""
@@ -612,7 +612,8 @@ def sim_data_problem(s):
         return f"позиция {lat:.2f}/{lon:.2f}"
     if not -2000 <= alt <= 60000:
         return f"высота {alt:,.0f} ft"
-    hover = str(s.get("category") or "").lower().startswith("heli") and g("nr_pct") > 50    # Cabri 11.12: no speed is normal
+    hover = hover_ok or (str(s.get("category") or "").lower().startswith("heli") and g("nr_pct") > 50)  # Cabri 11.12
+    # (and the Midnight eVTOL 12.12: a hover has no speed; it was taken for a loading and then for a reposition)
     if not ground and not hover and g("ias") < 1 and g("gs") < 1 and g("tas") < 1:
         return "в воздухе без скорости"
     if ground and g("gs") > 180:
@@ -787,6 +788,8 @@ class Advisor:
             asked = now - getattr(self.fo, "ap_off_at", 0) < 5
             since_on = now - getattr(self.fo, "ap_on_at", 0)
             trim = f"Триммер РВ {t:+.0f}%" + (" — проверь триммер!" if abs(t) > 40 else "")
+            if getattr(self.fo, "vtol", lambda: False)():      # fly-by-wire: the trim simvar means nothing to the captain (Midnight: -100 %)
+                t, trim = 0.0, ""
             if asked:
                 fo_log("warn" if abs(t) > 40 else "info", f"AP ОТКЛ. {trim}", en="autopilot off, check trim")
             else:
@@ -1271,6 +1274,10 @@ class FirstOfficer:
     def heli(self):
         return str(self.client.state.get("category") or "").strip().lower().startswith("heli")
 
+    def vtol(self):
+        """An airplane that hovers (profile vtol, the Midnight eVTOL): helicopter callouts, a hover is not garbage."""
+        return bool(getattr(self.cfg, "vtol", False))
+
     def set_aircraft(self, pid, why=""):
         """Switch the type profile. cfg is updated in place: the monitor and the advisor keep their references."""
         self.profiles = fo_aircraft.load_all()      # a profile edited during the session is picked up
@@ -1372,7 +1379,7 @@ class FirstOfficer:
 
     def check_data(self, now):
         """True when the sim data is real and the watch (callouts + advisor) may run."""
-        why = sim_data_problem(self.s)
+        why = sim_data_problem(self.s, self.vtol())
         froze = 0.0 if why else self.frozen(now)
         if why:
             if not self.data_bad or self.bad_snapshot is not None:
@@ -1661,7 +1668,7 @@ class FirstOfficer:
                         and not self.fresh():
                     res = "✗ нет данных от симулятора (сим не запущен, в меню или загрузка)"
                 else:
-                    if self.fresh() and not sim_data_problem(self.s):
+                    if self.fresh() and not sim_data_problem(self.s, self.vtol()):
                         self.detect_aircraft()      # a command right after a restart must not land on «generic»
                     res = self._exec(cmd, args, line)
             except (ConnectionError, ValueError, TimeoutError) as e:
@@ -2573,7 +2580,7 @@ class FirstOfficer:
                 except OSError as e:
                     fo_log("err", f"SimConnect: {e}")
                     self.client.close()
-                if self.fresh() and not sim_data_problem(self.s):
+                if self.fresh() and not sim_data_problem(self.s, self.vtol()):
                     self.detect_aircraft()      # before check_data: its "after reposition" check uses the type
                 ok = self.fresh() and self.check_data(now)
                 if now - last_mon >= 0.1 and ok:
