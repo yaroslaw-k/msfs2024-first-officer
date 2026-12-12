@@ -51,7 +51,8 @@ aircraft/
 - Only what was verified in flight goes into the profile. Guesses — into `AIRCRAFT.md`, marked "not verified".
 - For an unknown type (generic): no VFE/VLE and no automatic flap retraction, no "low speed", no throttle/Mach hints and no FMC;
   80/V1/ROTATE callouts are silent until `fo v` is set. Everything else (RA callouts, SINK RATE, DON'T SINK, fighting the AP, skip,
-  BARO, routine, 250 below FL100) works. Engine line in `state`: N1 / TRQ+NG / RPM+MP depending on engine type.
+  BARO, routine, 250 below FL100) works. Engine line in `state`: N1 / TRQ+NG+ВИНТ (prop RPM, since 12.12 — `GENERAL ENG RPM` on a turboprop is the gas
+  generator, 30 000+ on the Draco, and hid a prop at its red line) / RPM+MP depending on engine type.
 
 ## Link to the aircraft: CLI `fo`
 
@@ -116,7 +117,8 @@ Only via `fo.cmd`. The copilot window (`fo-window.cmd`) must be running — it i
   **In the air below 2 500 ft RA — refused** (do not take the captain's view away on approach); `force` — only if he asked himself.
   `fmc read` looks through the `cdu` view itself if the CDU is not in the frame. How it works: simvar `CAMERA VIEW TYPE AND INDEX:0/1`
   (settable): type 2 — cockpit quick views (quickview), stable; type 1 (instrument views) is unstable on the 737; type 0
-  (free pilot view) cannot be set — if the captain's camera was in it, it returns to `home`. Zoom and `VIEW_RESET` have no effect.
+  (free pilot view) cannot be set — if the captain's camera was in it, it returns to `home`. A write of the type is often ignored
+  (Draco X 12.12: 2:1 → 1:1 never took); `set_camera` goes through another index first (index 3 → type → index), which works. Zoom and `VIEW_RESET` have no effect.
   New type: go through `look 2:0` … `look 2:9` (`CAMERA VIEW TYPE AND INDEX MAX:1` — how many views) and record `views`.
 
 ### `state` and simvar quirks
@@ -149,6 +151,17 @@ Only via `fo.cmd`. The copilot window (`fo-window.cmd`) must be running — it i
   `GPS WP NEXT/… ` of the last waypoint can give the destination coordinates. Try it in advance.
 - `AP OFF при борьбе` (AP off when fighting the controls; `ap_guard`, by `YOKE X/Y POSITION`): 07.12 triggered as
   «AP ВКЛ, а штурвал отклонён» (AP on, yoke deflected) and disconnect. No false triggers observed.
+
+## Flying it myself: `fo_fly.py` (since 12.12, Draco X)
+
+Only when the captain handed over the aircraft («самолёт твой», «можешь сам взлететь»). A closed loop with its own
+SimConnect connection (~30 Hz) — the chat lags by seconds, so stick and rudder can only be flown from a script.
+`.venv\Scripts\python.exe -u fo_fly.py takeoff [--torque 90] [--pitch 8] [--vs 700]` in the background, output to a file;
+stop — create `.fo_fly_stop` (on the ground: idle, brakes, parking brake; in the air: leaves the AP as it is).
+It learns the rudder sign itself (pulse at 3–10 kt), holds the runway line, rotates from 40 kt, engages the AP at 25 ft AGL
+(HDG runway, VS, YD), flaps up by steps, ends at 800 ft AGL. Tuned on one type (Draco X): flaps, torque and the takeoff
+power numbers are that type's; check before using on another. No landing mode yet. Axes: `AXIS_*_SET` value is inverted
+(−8000 → position +0.49), elevator negative = nose up; `PLANE BANK DEGREES` negative = right bank.
 
 ## Player settings (`fo settings`, `fo set`)
 

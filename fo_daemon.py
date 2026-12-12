@@ -116,6 +116,7 @@ VARS = [
     ("n1_1", "TURB ENG N1:1", "Percent", "f"),
     ("n1_2", "TURB ENG N1:2", "Percent", "f"),
     ("rpm1", "GENERAL ENG RPM:1", "RPM", "f"),
+    ("prop_rpm", "PROP RPM:1", "RPM", "f"),     # turboprop: GENERAL ENG RPM is the gas generator (Draco 30 000+)
     ("mp1", "RECIP ENG MANIFOLD PRESSURE:1", "inHg", "f"),
     ("nr", "ROTOR RPM:1", "RPM", "f"),           # helicopter: main rotor
     ("nr_pct", "ROTOR RPM PCT:1", "Percent", "f"),
@@ -2134,12 +2135,28 @@ class FirstOfficer:
         return int(self.client.get_once(self.CAM_TYPE, "number")), int(self.client.get_once(self.CAM_INDEX, "number"))
 
     def set_camera(self, typ, idx):
-        """True if the sim took it (type 0 - the pilot's free view - is not settable through the simvar)."""
-        self.client.set_once(self.CAM_TYPE, "number", float(typ))
-        time.sleep(0.15)
-        self.client.set_once(self.CAM_INDEX, "number", float(idx))
-        time.sleep(0.15)
-        return self.camera() == (int(typ), int(idx))
+        """True if the sim took it (type 0 - the pilot's free view - is not settable through the simvar).
+        Draco X 12.12: a write of the TYPE is often ignored (2:1 -> 1:1 never took, whatever the order or pause),
+        but going through another index first does: 2:N -> index 3 -> type 1 -> index 1 took 6 times of 6. Which
+        detour index works is not understood, so try the direct way, then a few detours."""
+        want = (int(typ), int(idx))
+        cur = self.camera()
+        if cur == want:
+            return True
+        steps = [idx] + [s for s in (3, 0, 4, 2, 5) if s != idx]
+        for step in steps:
+            if cur[0] != want[0]:
+                self.client.set_once(self.CAM_INDEX, "number", float(step))
+                time.sleep(0.3)
+                self.client.set_once(self.CAM_TYPE, "number", float(typ))
+                time.sleep(0.3)
+            self.client.set_once(self.CAM_INDEX, "number", float(idx))
+            for _ in range(4):
+                time.sleep(0.2)
+                cur = self.camera()
+                if cur == want:
+                    return True
+        return False
 
     def look_allowed(self, force):
         g = self.g
@@ -2177,7 +2194,8 @@ class FirstOfficer:
         import fo_shot
         before = self.camera()
         if not self.set_camera(typ, idx):
-            return f"✗ камера не встала на {typ}:{idx} (сейчас {before[0]}:{before[1]})"
+            back = "" if self.set_camera(*before) else " — свой вид КВС не вернул, камеру верни сам"
+            return f"✗ камера не встала на {typ}:{idx} (была {before[0]}:{before[1]}){back}"
         time.sleep(self.CAM_SETTLE)           # the camera glides to the view
         try:
             out = os.path.join(fo_shot.SHOT_DIR, f"look_{word.replace(':', '_')}.png")
@@ -2451,7 +2469,7 @@ class FirstOfficer:
         if eng == "piston":
             return f"RPM {g('rpm1'):.0f}  MP {g('mp1'):.1f}"
         if eng == "turboprop":
-            return f"TRQ {g('trq1'):.0f}%  NG {g('n1_1'):.0f}%  RPM {g('rpm1'):.0f}"
+            return f"TRQ {g('trq1'):.0f}%  NG {g('n1_1'):.0f}%  ВИНТ {g('prop_rpm'):.0f}"
         return f"N1 {g('n1_1'):.0f}/{g('n1_2'):.0f}%" if two else f"N1 {g('n1_1'):.0f}%"
 
     def state_text(self):

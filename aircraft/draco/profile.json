@@ -1,0 +1,120 @@
+{
+ "name": "Draco X (Cargo)",
+ "short": "DRACO",
+ "match": [
+  "draco"
+ ],
+ "engine": "turboprop",
+ "flap_labels": [
+  "0",
+  "11",
+  "22",
+  "33",
+  "44"
+ ],
+ "vle": 0,
+ "vfe": [],
+ "vne_per_1000": 0.0,
+ "nr_green": [],
+ "clean_min": 0,
+ "fuel_low": 0,
+ "mach_changeover": 0.0,
+ "changeover_alt": 0,
+ "climb_n1_min": 0,
+ "climb_hint": "",
+ "level_off_hint": "",
+ "cruise_n1_hints": false,
+ "auto_flaps": true,
+ "fmc_event": "",
+ "fmc_keys": {},
+ "fmc_chars": {},
+ "buttons": {},
+ "lights": {},
+ "views": {
+  "home": [
+   1,
+   1,
+   "forward: runway, whole panel (pilot's view)"
+  ],
+  "low": [
+   1,
+   2,
+   "forward, slightly lower/right over the nose"
+  ],
+  "right": [
+   1,
+   4,
+   "right seat forward"
+  ],
+  "pfd": [
+   2,
+   0,
+   "left G3X PFD, standby G5, top switch row (PITOT, NAV/BCN, TAXI, TIP, NOSE, LDG, POD, DE-ICE), O2, LIGHTS knobs"
+  ],
+  "switches": [
+   2,
+   0,
+   "same as pfd: top light/pitot/de-ice switch row"
+  ],
+  "mfd": [
+   2,
+   1,
+   "right G3X MFD (engine), GTN/G3X nav unit, AP panel (HDG APR NAV AP LVL FD YD IAS VNV VS ALT, ALT SEL), breakers"
+  ],
+  "mcp": [
+   2,
+   1,
+   "same as mfd: AP panel below the nav unit"
+  ],
+  "breakers": [
+   2,
+   1,
+   "same as mfd: circuit breakers right"
+  ],
+  "pedestal": [
+   2,
+   2,
+   "power/prop/condition levers, lower switch row (BATT, fuel pumps, ignition, GEN, avionics), fuel selector"
+  ],
+  "lower": [
+   2,
+   3,
+   "lower panel: BATT, fuel pumps, ignition, starter, GEN, avionics switches; levers"
+  ],
+  "overhead": [
+   2,
+   4,
+   "overhead left: trim/MIN knob"
+  ],
+  "flaps": [
+   2,
+   5,
+   "flap lever and scale 0/11/22/33/44 (TAKE-OFF 22, LAND 44)"
+  ],
+  "door": [
+   2,
+   6,
+   "left window down: main wheel"
+  ],
+  "jettison": [
+   2,
+   7,
+   "door jettison handle"
+  ]
+ },
+ "autothrottle": false,
+ "alt_event": "",
+ "alt_slot": 0,
+ "ice": {},
+ "seatbelts": {},
+ "takeoff_flaps": [
+  "22"
+ ],
+ "v1": 0,
+ "vr": 0,
+ "v2": 0,
+ "vt": 0,
+ "vref": 0,
+ "alt_knob": true,
+ "vne": 178
+}
