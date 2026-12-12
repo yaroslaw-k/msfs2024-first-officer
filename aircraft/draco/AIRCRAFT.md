@@ -44,6 +44,11 @@ engine running. **Everything without a ✓ mark is not verified in the sim.**
 - ✓ ALT SEL by knob clicks (`alt_knob`) in flight: 6 000 ✓.
 - ✓ Slow flight 5 000–6 000 ft clean: lever 35 % → TRQ 13 %, decelerates ~1 kt/s; lever 45 % → TRQ 26 % → ~90 kt level.
 
+- ✓ **Approach and landing 12.12 by the captain (hand-flown), SCCI, wind 080/6:** descent from 6 000 at −2 900 and 153 kt
+  (yellow) → idle, 96 kt clean at 950 ft; **flaps 33, 57 kt, VS −650 at 380 ft RA, TRQ ~6 %, prop lever back (1 330 RPM)**.
+  Touchdown −692 ft/min, 1.37 G (VERY HARD by the window), stopped ~5 s after touchdown. Next time: VS −300…−400
+  in the last 100 ft, a little power into the flare.
+
 ### Flying it from the script (`fo_fly.py`)
 
 - Axes: `AXIS_ELEVATOR_SET` negative = nose up; `AXIS_RUDDER_SET`: the script learned **+ = yaw right** (pulse 0.7 at 4 kt:
