@@ -136,6 +136,9 @@ Only via `fo.cmd`. The copilot window (`fo-window.cmd`) must be running — it i
   overshoot by tens of feet → STD, the AP would have gone ~430 ft higher). Now STD only if ALT SEL is above TA + 500.
 - «Обледенение, ice eng on?» (icing, ice eng on?) at TAT +9…+10 °C in cloud — **not a glitch**: per SOP engine anti-ice ON at TAT ≤ +10 °C
   and visible moisture (07.12 I wrongly called it false).
+- Since 12.12, a skip that leaves the aircraft in the air below 10 000 ft makes the window turn the landing lights on itself
+  (with `auto` on). Before this fix both of that day's approaches were flown with LDG off: the skip jumps over the
+  10 000 ft crossing that normally switches them on.
 - After a skip «ЧЕК после переноса» (post-reposition check) now says «AP в NAV — ведёт по плану сима (курс …), нужен HDG»
   (AP in NAV — following the sim plan (heading …), HDG needed).
 - Window glitches 07.12 (LIMC→OJ38), to fix: «NAV ВКЛ, линия > 1 nm и не сближаемся» (NAV on, track > 1 nm and not converging)

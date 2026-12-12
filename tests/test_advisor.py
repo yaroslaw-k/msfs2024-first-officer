@@ -434,6 +434,22 @@ def test_reposition_checklist_on_ground():
     assert "FD" not in t and "BARO" not in t.split("ЧЕК")[1] and "V-скорости" in t, t
 
 
+def test_reposition_onto_approach_turns_landing_lights_on():
+    """USPP→UTTT 12.12: the skip jumped over the 10 000 ft crossing -> the whole approach with LDG off."""
+    LOG.clear()
+    fo = FakeFO(); adv = fo_daemon.Advisor(fo)
+    fo.state.update(on_ground=0.0, alt=3300.0, ra=1900.0, ap=1.0, ap_alt=0.0, l_landing=0.0, baro=1020.0, qnh=1020.0)
+    adv.repositioned({}, dict(fo.state))
+    time.sleep(0.2)
+    assert [c for c, _ in fo.executed] == ["lights landing on"], fo.executed
+    for st in (dict(alt=25000.0), dict(alt=3300.0, l_landing=1.0), dict(alt=600.0, on_ground=1.0, l_landing=0.0)):
+        fo2 = FakeFO(); adv2 = fo_daemon.Advisor(fo2)
+        fo2.state.update(dict(fo.state, **st))
+        adv2.repositioned({}, dict(fo2.state))
+        time.sleep(0.1)
+        assert "lights landing on" not in [c for c, _ in fo2.executed], (st, fo2.executed)
+
+
 def test_speed_decay_in_climb():
     LOG.clear()
     fo = FakeFO(); adv = fo_daemon.Advisor(fo)

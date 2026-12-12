@@ -1117,6 +1117,13 @@ class Advisor:
         if chk:
             fo_log("warn", "ЧЕК после переноса: " + "; ".join(chk),
                    en="after reposition, check " + ", ".join(chk_en))
+        # a skip onto the approach jumps over the 10 000 ft crossing that switches the landing lights on:
+        # ULLS→USPB and USPP→UTTT 12.12 both approaches were flown with LDG off (procedures 50 % on the first)
+        sw = getattr(cfg, "lights", None) or {}
+        if (not ground and not glider and not heli and getattr(cfg, "auto", True) and getattr(cfg, "fl100_lights", True)
+                and g("alt") < 10000 and ("landing" in sw or ("l_landing" in s and not b(g("l_landing"))))):
+            self.act("repos_ldg", ["lights landing on"], "После переноса ниже 10 000: LDG ВКЛ",
+                     "landing lights on")
 
     def ap_off(self):
         try:
