@@ -8,6 +8,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import fo_voice  # noqa: E402
 
+fo_voice.mic_state = lambda state: None     # do not touch the live window's .fo_mic_state
+
 
 class Out:
     def __init__(self):
@@ -138,6 +140,24 @@ def test_mute_key_drops_phrase_and_ignores_speech():
     feed(al, 80, 3)
     feed(al, 3000, 2)                                      # heard again after release
     assert al.events[-1][0] == "press", al.events
+
+
+def test_mute_after_phrase_drops_its_text():
+    # 12.12: the phrase ended (800 ms pause), then Ctrl went down while it was still being recognized -> its text
+    # must be dropped; a phrase started after the key was released goes through.
+    fo_voice.beep = lambda f, ms: None
+    al = make()
+    t0 = time.time()
+    assert not al.muted_since(t0)
+    time.sleep(0.01)
+    al.set_muted(True)
+    assert al.muted_since(t0)                               # key is down now
+    al.set_muted(False)
+    assert al.muted_since(t0)                               # was down after the phrase started
+    time.sleep(0.01)
+    assert not al.muted_since(time.time())                  # a new phrase after the release
+    ptt = fo_voice.PushToTalk("key", Out())
+    assert not ptt.muted_since(t0)                          # push-to-talk has no mute key
 
 
 if __name__ == "__main__":

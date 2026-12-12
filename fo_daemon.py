@@ -173,6 +173,7 @@ USER_SETTINGS = {
     "ptt_key": None, "mic": None, "vad_level": None,
     "headphones": ("on", "off"),
 }
+MIC_STATE = os.path.join(HERE, ".fo_mic_state")   # fo_voice.py: ready | rec | muted (window header)
 TTS_FLAG = os.path.join(HERE, ".fo_tts_until")   # until when the window speaks + what it said (always-listen echo filter)
 
 
@@ -416,6 +417,10 @@ class PushToTalkProcess:
             fo_log("info", "Голос: нет ключа Vosco (vosco-key.txt) — голосовой ввод выключен", speak=False)
             return "✗ нет ключа Vosco в vosco-key.txt"
         self.stopping = False
+        try:
+            os.remove(MIC_STATE)        # a "muted" left by the previous process must not show in the header
+        except OSError:
+            pass
         with open(self.ERR_FILE, "w", encoding="utf-8") as err:
             self.proc = subprocess.Popen([sys.executable, "-u", self.SCRIPT, "--parent", str(os.getpid())], cwd=HERE, stdin=subprocess.DEVNULL,
                                          stdout=subprocess.DEVNULL, stderr=err,
@@ -448,6 +453,13 @@ class PushToTalkProcess:
                 p.kill()
             return "✓ Голосовой ввод выключен"
         return "✓ Голосовой ввод не был запущен"
+
+    def running(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def wanted(self):
+        """Started and not stopped on purpose («ptt off»): a dead process is then a failure, not "off"."""
+        return self.proc is not None and not self.stopping
 
     def status(self):
         on = self.proc is not None and self.proc.poll() is None
@@ -2449,13 +2461,37 @@ class FirstOfficer:
                 lines.append("Недоступные переменные: " + ", ".join(sorted(self.client.bad_vars)))
         return "\n".join(lines)
 
+    def mic_segs(self):
+        """Header: voice input mode and the mic right now (12.12: the captain could not see whether Ctrl muted it).
+        fo_voice.py writes .fo_mic_state: ready | rec | muted."""
+        mode = self.cfg.listen
+        if mode == "off" or not PTT.wanted():
+            return [("мик выкл", ST_DIM)]
+        if not PTT.running():
+            return [("мик ✗ не работает", ST_ALARM)]
+        try:
+            with open(MIC_STATE, encoding="utf-8") as f:
+                state = f.read().strip()
+        except OSError:
+            state = ""
+        key = str(self.cfg.ptt_key).upper()
+        label = "мик всегда" if mode == "always" else f"мик по {key}"
+        if state == "muted":
+            return [(label + " · ", ST_DIM), (f"ЗАГЛУШЕН ({key})", ST_WARN)]
+        if state == "rec":
+            return [(label + " · ", ST_DIM), ("● слышу", ST_ON)]
+        if state == "ready":
+            return [(label + " · ", ST_DIM), ("слушаю" if mode == "always" else "готов", "92")]
+        return [(label + " · запускается", ST_DIM)]
+
     def screen(self, w, h):
         """The window as painted rows: header, status block, then as much of the log tail as fits (newest last).
         Every row is at most w cells wide (wide chars / emoji count 2), so nothing wraps."""
         sep = paint([("─" * w, ST_DIM)], w)
         head = paint([(f" {self.profiles[self.aircraft]['short']} — ВТОРОЙ ПИЛОТ", ST_KEY),
                       (f"   {time.strftime('%H:%M:%S')}   ", ""),
-                      ("связь OK", "92") if self.fresh() else ("нет данных", "91")], w)
+                      ("связь OK", "92") if self.fresh() else ("нет данных", "91"),
+                      ("   ", "")] + self.mic_segs(), w)
         body = [head, sep] + [paint([(" ", "")] + r, w) for r in self.status_rows()] + [sep]
         room = max(3, h - len(body) - 1)
         with _log_lock:

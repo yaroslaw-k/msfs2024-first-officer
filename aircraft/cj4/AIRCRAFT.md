@@ -50,6 +50,10 @@ Mastered: 6 flights 06–08.12.2026 (lessons — in `FIRST_OFFICER.md`, "Crew le
   and soon after the panel went dim: `LIGHT POTENTIOMETER:3` = 5 % (probably `LIGHTING_PANEL_1` 1 = the panel dimmer at
   its low end). Fix ✓: `event LIGHT_POTENTIOMETER_3_SET 100` — bright again. So: `PANEL_LIGHTS_ON` + pot 3 = 100.
   The sim flashlight is not a K-event (`FLASHLIGHT` — NAME_UNRECOGNIZED): the captain's key.
+- **Engine start ✓ 2026-12-12 (USPP, cold & dark, captain asked):** `fo_input.py press PROCEDURE_AUTOSTART 1` —
+  both engines at N2 52 % within ~5 s, battery/avionics on. **After it re-check anti-ice and BARO:** the procedure
+  finished after my settings and left engine anti-ice OFF and BARO 1013 (I had set them ✓ right after the start;
+  noticed only on the takeoff roll by the window's icing warning).
 - Did not work (simvar unchanged): `ELECTRICAL_SWITCH_BATTERY_MASTER` 0/1/2, `ELECTRICAL_BATTERY_DISCONNECT` 0/1,
   `DEICE_PITOT_1/2` = 1 (later pitot heat turned out to be ON — unclear whether from this or from the captain). The rest not verified.
 
@@ -91,3 +95,6 @@ Mastered: 6 flights 06–08.12.2026 (lessons — in `FIRST_OFFICER.md`, "Crew le
 2:0 — whole panel, forward; 2:1 — PFD/MFD + both FMCs + ice panel; 2:2 — both FMCs close up, exterior light buttons, engine RUN/STOP.
 FMC screen crop: `look 2:2 960 140 440 310`. The captain's own view 1:1 cannot be restored: the camera stays at the last view.
 DEP/ARR for the destination: `fmc dep` → `fmc l6` (index) → `fmc r2`.
+- Visual approach to the destination runway ✓ 12.12 (USPB): on ARRIVAL `fmc r1` (RWxx) → MOD with «VIS RWY EXT 5.0 NM» →
+  `fmc exec`. LEGS gets RXxx (5 nm, 3°, ~1 600 ft above the threshold) + RWxx after a DISCONTINUITY: close it —
+  `fmc l2` (RXxx to the scratchpad) → `fmc l1` (the box) → `fmc exec`. Negative OAT in TAKEOFF REF: `fmc type -11` ✓.

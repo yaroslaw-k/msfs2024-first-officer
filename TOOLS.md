@@ -207,6 +207,12 @@ does not hear — `400`. Offline detector tests: `tests\test_voice.py`.
   — a second Vosco client on the same key will kick out our warm stream.
 - Recognition confuses words: «нафчуть перве» (= «NAV… чуть правее/левее», "NAV… a bit right/left"), «предки»/«підбрейк» (= спидбрейк, speedbrake),
   «Este» (= «есть», "got it"), «iOS» (= ILS), «Таксі» (taxi) — interpret by meaning and phase, ask again about doubtful numbers.
+- **Window header (since 12.12):** after «связь OK» — the mic: `мик выкл`, `мик всегда · слушаю` / `мик по CTRL · готов`,
+  `● слышу` (a phrase is being recorded), `ЗАГЛУШЕН (CTRL)` (mute key held in `always`), `мик ✗ не работает` (the voice
+  process died — «ptt restart»). `fo_voice.py` writes the state to `.fo_mic_state`.
+- **Mute in `always` (fixed 12.12):** Ctrl beeped but phrases still got through — Ctrl only dropped the phrase being
+  recorded, and a phrase that had already ended was still being recognized and its text came 1.5–3.5 s later. Now a
+  phrase is dropped if the key went down at any moment after it started (log: `микрофон был выключен …, пропускаю`).
 - Press < 0.35 s — ignored. Another key pressed while Ctrl is held (Ctrl+C etc.) — recording is cancelled, it is
   a shortcut, not speech. Maximum 30 s.
 - Key and microphone — in `fo_settings.json`: `"ptt_key": "left ctrl"` (name from the `keyboard` library),

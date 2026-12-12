@@ -30,6 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KEY_FILE = os.path.join(HERE, "vosco-key.txt")
 SETTINGS = os.path.join(HERE, "fo_settings.json")
 TTS_FLAG = os.path.join(HERE, ".fo_tts_until")     # the window writes until when it is speaking
+MIC_STATE = os.path.join(HERE, ".fo_mic_state")    # we write ready | rec | muted; the window shows it in its header
 HTTP = "https://vosco.ai/api/v1/audio"
 WS = "wss://vosco.ai/api/v1/audio/stream"
 FO_URL = "http://127.0.0.1:47800/cmd"
@@ -89,6 +90,15 @@ class Out:
         print(f"[ptt] {text}", flush=True)
         if self.to_window:
             self._post("ptt status " + text)
+
+
+def mic_state(state):
+    """ready | rec (a phrase is being recorded) | muted (mute key held) -> .fo_mic_state for the window header."""
+    try:
+        with open(MIC_STATE, "w", encoding="utf-8") as f:
+            f.write(state)
+    except OSError:
+        pass
 
 
 def read_tts(path=TTS_FLAG):
@@ -375,6 +385,9 @@ class PushToTalk:
             asyncio.ensure_future(self._warm_up())
         if a["cancelled"]:
             return
+        if text and self.muted_since(a["t0"]):
+            self.out.status(f"микрофон был выключен ({self.mute_key.upper()}), пропускаю: {text}")
+            return
         if text and a.get("echo"):
             _, said = read_tts()
             if is_echo(text, [x for x in said if x[0] >= a["t0"] - 10]):
@@ -385,6 +398,10 @@ class PushToTalk:
         else:
             self.out.status("пусто — ничего не распознал")
             beep(300, 150)
+
+    def muted_since(self, t0):
+        """Was the mute key down at any moment from t0 until now? PTT has no mute key."""
+        return False
 
     # ---- mic callback: always running, frames are kept only while the key is held
     def on_audio(self, indata, frames, t, status):
@@ -400,8 +417,12 @@ class PushToTalk:
             if self.active is not None:
                 return              # key auto-repeat
             self.active = a = {"q": queue.Queue(), "t0": time.time(), "cancelled": False}
+        mic_state("rec")
         beep(1200, 50)
         asyncio.run_coroutine_threadsafe(self._utterance(a), self.loop)
+
+    def idle_state(self):
+        return "ready"
 
     def cancel(self):
         with self.lock:
@@ -409,12 +430,14 @@ class PushToTalk:
         if a is not None:
             a["cancelled"] = True
             a["q"].put(None)
+            mic_state(self.idle_state())
 
     def release(self):
         with self.lock:
             a, self.active = self.active, None
         if a is None:
             return
+        mic_state(self.idle_state())
         if time.time() - a["t0"] < MIN_HOLD_S:
             a["cancelled"] = True       # a tap, not speech
         else:
@@ -448,6 +471,7 @@ class PushToTalk:
                                device=self.mic, callback=self.on_audio):
             keyboard.hook(hook)
             dev = sd.query_devices(self.mic if self.mic is not None else sd.default.device[0])
+            mic_state("ready")
             self.out.status(f"готов: держи {self.ptt_key.upper()} и говори (микрофон: {dev['name']})")
             while True:
                 time.sleep(1)
@@ -471,6 +495,7 @@ class AlwaysListen(PushToTalk):
         super().__init__(key, out, ptt_key="", mic=mic)
         self.mute_key = mute_key
         self.muted = False
+        self.mute_at = 0.0          # when the mute key last went down
         self.level = level
         self.headphones = headphones   # the mic cannot hear the window: no echo check at all
         self.noise = level / 3.0
@@ -503,10 +528,21 @@ class AlwaysListen(PushToTalk):
             return              # key auto-repeat
         self.muted = muted
         if muted:
+            self.mute_at = time.time()
             self.loud, self.pre = 0, []
             if self.active is not None:
                 self.cancel()   # the phrase being spoken when the key went down is not for the copilot
+        mic_state(self.idle_state())
         beep(400 if muted else 1000, 60)
+
+    def idle_state(self):
+        return "muted" if self.muted else "ready"
+
+    def muted_since(self, t0):
+        # 12.12: Ctrl beeped but phrases still came through. Ctrl only cancelled the phrase being recorded; a phrase
+        # that had already ended (800 ms pause) was being recognized, and its text (1.5-3.5 s later) went through.
+        # Now any phrase is dropped if the key went down after it started, up to the moment its text arrives.
+        return self.muted or self.mute_at >= t0
 
     def step(self, data, rms):
         if self.muted:
@@ -550,6 +586,7 @@ class AlwaysListen(PushToTalk):
             if self.active is not None:
                 return
             self.active = a = {"q": queue.Queue(), "t0": time.time(), "cancelled": False}
+        mic_state("rec")
         for c in pre:
             a["q"].put(c)
         asyncio.run_coroutine_threadsafe(self._utterance(a), self.loop)
@@ -584,6 +621,7 @@ class AlwaysListen(PushToTalk):
         with sd.RawInputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=FRAME_BYTES // 2,
                                device=self.mic, callback=self.on_audio):
             dev = sd.query_devices(self.mic if self.mic is not None else sd.default.device[0])
+            mic_state("ready")
             self.out.status(f"готов: слушаю всегда, просто говори (микрофон: {dev['name']}, порог {self.level}"
                             f"{mute_note})")
             while True:
