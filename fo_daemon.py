@@ -1012,13 +1012,18 @@ class Advisor:
                 self.landed_at = None
                 cmds = []
                 sw = getattr(cfg, "lights", None) or {}     # switch lights: their simvars lie (737) - just set them
-                if "landing" in sw or b(g("l_landing")):
-                    cmds.append("lights landing off")
+                # LDG stays ON here: OPSR 14.12 the mission penalized LDG off before the hold-short line;
+                # it goes off with the parking brake (below)
+                self.ldg_off_pending = "landing" in sw or b(g("l_landing"))
                 if "taxi" in sw or ("l_taxi" in s and not b(g("l_taxi"))):
                     cmds.append("lights taxi on")
                 if not getattr(cfg, "auto", True) and int(round(g("flaps"))) > 0:
                     cmds.append("flaps up")
                 self.act("after_landing", cmds, "После посадки", "after landing items done")
+            elif getattr(self, "ldg_off_pending", False) and b(g("pbrake")) and g("gs") < 1:
+                self.ldg_off_pending = False
+                self.act("after_landing_ldg", ["lights landing off"], "Стоянка после посадки",
+                         "landing lights off")
             return
         if self.takeoff_pending and g("ra") > 400 and g("vs") > 0:
             self.takeoff_pending = False

@@ -603,7 +603,11 @@ def test_routine_takeoff_transition_landing():
         t += 0.25; run(fo, adv, t, hdg=h, gs=12.0, ias=10.0)
     time.sleep(0.2)
     cmds = [c for c, _ in fo.executed]
-    assert cmds[-2:] == ["lights landing off", "lights taxi on"], cmds
+    assert cmds[-1] == "lights taxi on" and "lights landing off" not in cmds, cmds   # OPSR 14.12: LDG until hold short
+    t += 0.25; run(fo, adv, t, gs=0.0, ias=0.0, pbrake=1.0)                            # parked: now LDG off
+    time.sleep(0.2)
+    cmds = [c for c, _ in fo.executed]
+    assert cmds[-1] == "lights landing off", cmds
     assert cmds.count("baro std") == 1 and "После посадки" in texts(), texts()
 
 
