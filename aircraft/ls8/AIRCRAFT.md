@@ -41,8 +41,13 @@ How we learned it — `aircraft/NEW_TYPE.md`. Started: 2026-12-09, YSSY (Sydney)
 
 ## Flying knowledge (numbers from flights)
 
-- None yet. To collect: speed on tow, release (`HANDLING_TOW_RELEASE`, yellow knob?), speed in thermals/between them,
-  VS in a spiral, approach speed, how the airbrakes work.
+- ✓ 2026-12-15 PHDH: ridge lift on the Waianae range with wind 070–087/15–24 kt — up to +6–7 m/s TE near the crest,
+  −10 m/s when drifting downwind (west) of it. Turbulent near the crest.
+- ✓ Airbrakes (`SPOILERS HANDLE POSITION` 0–100%): full brakes at 58–60 kt into a 20 kt headwind gave ~1 500–1 900 ft/min
+  and GS ~36 kt — about 1 500 ft lost per nm over the ground. A straight-in from 1 300 ft AGL at 0.9 nm worked.
+- ✓ Stall warning fired at IAS 57–58 in turns and at 69 kt with a sharp pull (accelerated stall).
+- Approach in gusty 20 kt wind: 60–65 kt; touchdown at 63 kt was fine (289 ft/min).
+- To collect: tow release, speed on tow (never got airborne on tow), thermals.
 
 ## Camera (`views`, `fo look`)
 
@@ -77,4 +82,15 @@ Crops (full frame 2560×1440): ✓ VNE placard `look panel 750 630 170 140`; ✓
 
 ## Lessons from the first flight
 
-- Not flown yet.
+- **Aerotow at PHDH (Dillingham) rwy 08, 2026-12-15 — the glider would not lift off on tow, 6 attempts.** Wind 087/13,
+  fine weather, brakes off, airbrakes in, 905 lb. On the roll IAS goes 20 → 80 kt in a few seconds; the glider stays on
+  the wheel (AGL 2.1 ft, `SIM ON GROUND` 1, pitch −4°) even with the stick **fully back for 10+ s at 74–78 kt**. The rope
+  then releases by itself at 73–94 kt («Трос отцеплен на земле»), and the activity restarts on the runway (BARO back to
+  1013). Off the rope the glider flies at once (the captain: "then I take off easily"). Once it lifted off with the tail
+  raised (stick −0.6…−0.8, pitch to −2°/+2°) and then zoomed to 70–80 ft — the rope released there too. Cause unknown
+  (sim/activity behaviour, not technique). Next time: try an air start or a winch launch instead; if aerotow, try lifting
+  off at 35–40 kt before the rope loads up.
+- ✓ Sign conventions checked in this flight: `PLANE PITCH DEGREES` minus = nose up; `YOKE Y POSITION` +1 = stick fully
+  back (elevator `ELEVATOR DEFLECTION` +28°), −1 = fully forward (−22°). At rest on the ground pitch is −3.8° (tail down).
+  Stick samples lag the motion: during a zoom I read −1.0 (the captain's recovery) and wrongly called the axis inverted —
+  check direction with a static test on the ground before drawing conclusions.
