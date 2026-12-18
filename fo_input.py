@@ -13,7 +13,7 @@ from ctypes import POINTER, byref, c_double, c_void_p, wintypes
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DLL = os.path.join(HERE, "sdk", "SimConnect.dll")
-RECV_EXCEPTION, RECV_OPEN, RECV_QUIT, RECV_ENUM_INPUT = 1, 2, 3, 34
+RECV_EXCEPTION, RECV_OPEN, RECV_QUIT, RECV_ENUM_INPUT, RECV_GET_INPUT = 1, 2, 3, 34, 35
 DESC = 76                     # SIMCONNECT_INPUT_EVENT_DESCRIPTOR: char[64] + UINT64 hash + DWORD type (pack 1)
 TYPE_DOUBLE, TYPE_STRING = 0, 1
 
@@ -40,7 +40,8 @@ class InputEvents:
         d.SimConnect_EnumerateInputEvents.argtypes = [H, DW]
         d.SimConnect_SetInputEvent.argtypes = [H, ctypes.c_uint64, DW, c_void_p]
         d.SimConnect_GetNextDispatch.argtypes = [H, POINTER(c_void_p), POINTER(DW)]
-        for f in ("Open", "Close", "EnumerateInputEvents", "SetInputEvent", "GetNextDispatch"):
+        d.SimConnect_GetInputEvent.argtypes = [H, DW, ctypes.c_uint64]
+        for f in ("Open", "Close", "EnumerateInputEvents", "SetInputEvent", "GetInputEvent", "GetNextDispatch"):
             getattr(d, "SimConnect_" + f).restype = ctypes.c_long
         self.dll = d
 
@@ -134,11 +135,43 @@ class InputEvents:
             raise ConnectionError(f"{name}: SetInputEvent 0x{hr & 0xFFFFFFFF:08X}")
         return True
 
+    def get(self, name, timeout=3.0):
+        """Current value of a numeric input event (SimConnect_GetInputEvent, MSFS 2024)."""
+        if not self.events:
+            self.refresh()
+        name = name.upper()
+        if name not in self.events:
+            raise ValueError(f"нет input event {name} у этого самолёта")
+        h, t = self.events[name]
+        with self.lock:
+            self.req += 1
+            req = self.req
+            hr = self.dll.SimConnect_GetInputEvent(self.h, req, h)
+            if hr != 0:
+                raise ConnectionError(f"{name}: GetInputEvent 0x{hr & 0xFFFFFFFF:08X}")
+            t0 = time.time()
+            while time.time() - t0 < timeout:
+                raw = self._dispatch()
+                if raw is None:
+                    time.sleep(0.03)
+                    continue
+                rid = struct.unpack_from("<I", raw, 8)[0]
+                if rid == RECV_EXCEPTION:
+                    raise ConnectionError(f"{name}: SimConnect exception {struct.unpack_from('<I', raw, 12)[0]}")
+                if rid == RECV_GET_INPUT and struct.unpack_from("<I", raw, 12)[0] == req:
+                    if struct.unpack_from("<I", raw, 16)[0] == TYPE_DOUBLE:
+                        return struct.unpack_from("<d", raw, 20)[0]
+                    return raw[20:].split(b"\0")[0].decode(errors="replace")
+        raise TimeoutError(f"{name}: сим не ответил")
+
 
 if __name__ == "__main__":
     import sys
     ie = InputEvents()
-    if len(sys.argv) > 2 and sys.argv[1] == "press":
+    if len(sys.argv) > 2 and sys.argv[1] == "get":
+        for n in sys.argv[2:]:
+            print(n, ie.get(n))
+    elif len(sys.argv) > 2 and sys.argv[1] == "press":
         print(ie.set(sys.argv[2], float(sys.argv[3]) if len(sys.argv) > 3 else 1.0))
     else:
         for n in ie.find(sys.argv[1] if len(sys.argv) > 1 else ""):

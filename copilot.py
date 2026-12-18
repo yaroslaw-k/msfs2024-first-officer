@@ -466,7 +466,7 @@ class Copilot:
                 self.ra_armed[h] = True
 
         # approach: gear
-        if not self.climb_out and not self.departure and retract and vs < -300 and d["gear"] == 0:
+        if not self.climb_out and not self.departure and retract and not glider and vs < -300 and d["gear"] == 0:
             if (a.auto_gear_down and not self.gear_down_done and ra < a.gear_down_agl
                     and ias <= a.vle and d["flaps"] >= 1):
                 self.gear_down_done = True

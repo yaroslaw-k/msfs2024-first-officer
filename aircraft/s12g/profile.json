@@ -1,0 +1,91 @@
+{
+ "name": "S12-G (Passengers)",
+ "short": "S12G",
+ "match": [
+  "s12-g"
+ ],
+ "engine": "none",
+ "flap_labels": [
+  "-10",
+  "-5",
+  "0",
+  "+5",
+  "+10",
+  "+16"
+ ],
+ "vle": 0,
+ "vfe": [],
+ "nr_green": [],
+ "clean_min": 0,
+ "fuel_low": 0,
+ "mach_changeover": 0.0,
+ "changeover_alt": 0,
+ "climb_n1_min": 0,
+ "climb_hint": "",
+ "level_off_hint": "",
+ "cruise_n1_hints": false,
+ "auto_flaps": false,
+ "fmc_event": "",
+ "fmc_keys": {},
+ "fmc_chars": {},
+ "buttons": {},
+ "lights": {},
+ "views": {
+  "home": [
+   1,
+   1,
+   "captain's usual view (type 1 idx 1) — verify"
+  ],
+  "panel_wide": [
+   2,
+   0,
+   "pilot view: panel, pedestal, left side, stick"
+  ],
+  "panel": [
+   2,
+   1,
+   "instrument panel close: G3X PFD, LX9000, G3X MFD, annunciators, COM, XPDR"
+  ],
+  "pedestal": [
+   2,
+   2,
+   "pedestal: prop brake lever 1, prop position lever 2, key, nose cone handle, fuel/pump switches row"
+  ],
+  "left": [
+   2,
+   3,
+   "left side wall: canopy handle, blue knob, trim indicator"
+  ],
+  "forward": [
+   2,
+   4,
+   "outside forward over the nose"
+  ],
+  "right_rear": [
+   2,
+   5,
+   "right seat/baggage, oxygen"
+  ],
+  "rear": [
+   2,
+   6,
+   "behind seats, oxygen bottles"
+  ],
+  "overview": [
+   2,
+   7,
+   "from behind: whole cockpit, both sticks"
+  ]
+ },
+ "autothrottle": false,
+ "alt_event": "",
+ "alt_slot": 0,
+ "ice": {},
+ "seatbelts": {},
+ "takeoff_flaps": [],
+ "v1": 0,
+ "vr": 0,
+ "v2": 0,
+ "vt": 0,
+ "vref": 0
+}

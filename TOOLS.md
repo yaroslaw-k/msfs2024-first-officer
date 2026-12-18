@@ -252,6 +252,16 @@ how to get it — README).
 - Found/verified events of a specific type — in its `aircraft/<id>/AIRCRAFT.md`. On a new type, first of all
   `fo_input.py ""` → save the interesting ones (FMC/CDU, AP, lights, anti-ice, TOGA) into its `AIRCRAFT.md`.
 
+- **Custom (third-party/aircraft-specific) input events may ignore SetInputEvent** (S12-G, 18.12: every Stemme switch and
+  lever read 0.0 and nothing moved, while sim-native ones — magneto, flaps, spoilers, gear, fuel pump — worked). Test:
+  `fo_input.py get NAME` returns a real value → it is bound and settable; always 0.0 → probably mouse-only.
+  `fo_ctltest.py NAME VALUE …` diffs simvars + a noise-masked screenshot per press.
+- **Mouse-only controls — computer-use** (grant `flightsimulator2024.exe`; the sim window refuses background clicks, so
+  `request_full_control`). Hover 1 s → MSFS tooltip with the control's name and state (read it with `zoom`). Toggles: click;
+  multi-position: mouse wheel; levers/handles: `left_mouse_down` → many small `mouse_move` steps (≈20 px, ≈0.12 s apart) →
+  `left_mouse_up` — big jumps do not move them. "Hold to lock" in the tooltip is only the MSFS grab hint.
+  Pin the camera first (`fo look <view> stay`); `release_full_control` when done. Coordinates per type in its AIRCRAFT.md.
+
 ## Monitoring (monitors)
 
 Bash in this environment is Git Bash; `fo.cmd` from bash prints Cyrillic only with `export PYTHONIOENCODING=utf-8`
